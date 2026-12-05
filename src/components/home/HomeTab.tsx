@@ -5,6 +5,7 @@ import { dayToDateLabel } from '../../engine/schedule';
 import { advanceRegularSeason } from '../../engine/seasonController';
 import type { GameState } from '../../types';
 import { TeamBadge } from '../common/Badges';
+import { PendingTradeOfferCard } from '../common/PendingTradeOfferCard';
 import { OffseasonFlow } from './OffseasonFlow';
 import { PostseasonPanel } from './PostseasonPanel';
 
@@ -155,36 +156,19 @@ export function HomeTab({
       )}
 
       {state.pendingTradeOffer && (
-        <div className="alert-banner alert-info">
-          <div style={{ fontWeight: 800, fontSize: '13px' }}>
-            {state.teams[state.pendingTradeOffer.fromTeamId]?.shortName}からトレード打診
-          </div>
-          <div style={{ fontSize: '12px' }}>{state.pendingTradeOffer.message}</div>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-            <button
-              type="button"
-              className="btn-primary btn-sm"
-              style={{ minHeight: '34px' }}
-              onClick={() => {
-                mutateGame((draft) => respondToPendingTradeOffer(draft, true));
-                notify('トレードが成立しました！');
-              }}
-            >
-              承諾する
-            </button>
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              style={{ minHeight: '34px' }}
-              onClick={() => {
-                mutateGame((draft) => respondToPendingTradeOffer(draft, false));
-                notify('トレード打診を断りました。');
-              }}
-            >
-              断る
-            </button>
-          </div>
-        </div>
+        <PendingTradeOfferCard
+          state={state}
+          offer={state.pendingTradeOffer}
+          onSelectPlayer={onSelectPlayer}
+          onAccept={() => {
+            mutateGame((draft) => respondToPendingTradeOffer(draft, true));
+            notify('トレードが成立しました！');
+          }}
+          onDecline={() => {
+            mutateGame((draft) => respondToPendingTradeOffer(draft, false));
+            notify('トレード打診を断りました。');
+          }}
+        />
       )}
 
       {/* Next Matchup */}
@@ -320,29 +304,48 @@ export function HomeTab({
           <h3 className="card-title">球界ニュース（覚醒・ケガ・移籍）</h3>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-          {state.news.slice(0, 8).map((n) => (
-            <div
-              key={n.id}
-              style={{
-                padding: '6px 8px',
-                borderRadius: '8px',
-                background:
-                  n.category === 'awakening'
-                    ? '#FFFBEB'
-                    : n.category === 'injury'
-                      ? '#FEF2F2'
-                      : 'var(--bg-subtle)',
-                border: '1px solid var(--border-color)',
-                fontSize: '12px',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontWeight: 800 }}>{n.headline}</span>
-                <span className="section-sub">{n.dateLabel}</span>
+          {state.news.slice(0, 8).map((n) => {
+            const hasPlayer = Boolean(n.playerId && state.players[n.playerId]);
+            const boxStyle = {
+              padding: '6px 8px',
+              borderRadius: '8px',
+              background:
+                n.category === 'awakening'
+                  ? '#FFFBEB'
+                  : n.category === 'injury'
+                    ? '#FEF2F2'
+                    : 'var(--bg-subtle)',
+              border: '1px solid var(--border-color)',
+              fontSize: '12px',
+              width: '100%',
+              textAlign: 'left' as const,
+            };
+            const inner = (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontWeight: 800 }}>{n.headline}</span>
+                  <span className="section-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {n.dateLabel}{hasPlayer ? ' ›' : ''}
+                  </span>
+                </div>
+                <div className="section-sub" style={{ marginTop: '2px' }}>{n.detail}</div>
+              </>
+            );
+            return hasPlayer ? (
+              <button
+                key={n.id}
+                type="button"
+                style={boxStyle}
+                onClick={() => onSelectPlayer(n.playerId!)}
+              >
+                {inner}
+              </button>
+            ) : (
+              <div key={n.id} style={boxStyle}>
+                {inner}
               </div>
-              <div className="section-sub" style={{ marginTop: '2px' }}>{n.detail}</div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

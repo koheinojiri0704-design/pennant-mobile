@@ -532,20 +532,15 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                   .map((p) => {
                     const checked = activeNomIds.includes(p.id);
                     return (
-                      <button
+                      <div
                         key={p.id}
-                        type="button"
                         className={`player-row ${checked ? 'selected-row' : ''}`}
-                        style={{ width: '100%', textAlign: 'left' }}
-                        onClick={() => {
-                          if (checked) {
-                            setNomIds(activeNomIds.filter((id) => id !== p.id));
-                          } else if (activeNomIds.length < 2) {
-                            setNomIds([...activeNomIds, p.id]);
-                          }
-                        }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                        <button
+                          type="button"
+                          style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left', flex: 1, minWidth: 0 }}
+                          onClick={() => onSelectPlayer(p.id)}
+                        >
                           <PlayerAvatar
                             player={p}
                             teamColor={userTeam.color}
@@ -553,7 +548,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                             size={30}
                           />
                           <PosPill pos={p.primaryPos} />
-                          <div>
+                          <div style={{ minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                               <span style={{ fontWeight: 800 }}>{p.name}</span>
                               <StarBadge player={p} />
@@ -561,11 +556,23 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                             </div>
                             <div className="tabular section-sub">{formatSalary(p.contract.salary)}</div>
                           </div>
-                        </div>
-                        <span style={{ fontWeight: 900, color: checked ? 'var(--accent-blue)' : 'var(--text-muted)' }}>
+                        </button>
+                        <button
+                          type="button"
+                          className={checked ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                          style={{ minHeight: '30px', padding: '4px 9px', fontSize: '11px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                          disabled={!checked && activeNomIds.length >= 2}
+                          onClick={() => {
+                            if (checked) {
+                              setNomIds(activeNomIds.filter((id) => id !== p.id));
+                            } else if (activeNomIds.length < 2) {
+                              setNomIds([...activeNomIds, p.id]);
+                            }
+                          }}
+                        >
                           {checked ? '✓ 提出' : '選択'}
-                        </span>
-                      </button>
+                        </button>
+                      </div>
                     );
                   })}
               </div>
@@ -650,20 +657,15 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                           {candidates.map((p) => {
                             const isProt = activeProt.includes(p.id);
                             return (
-                              <button
+                              <div
                                 key={p.id}
-                                type="button"
                                 className={`player-row ${isProt ? 'selected-row' : ''}`}
-                                style={{ width: '100%', textAlign: 'left' }}
-                                onClick={() => {
-                                  if (isProt) {
-                                    setProtectedSet(activeProt.filter((id) => id !== p.id));
-                                  } else if (activeProt.length < 28) {
-                                    setProtectedSet([...activeProt, p.id]);
-                                  }
-                                }}
                               >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <button
+                                  type="button"
+                                  style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left', flex: 1, minWidth: 0 }}
+                                  onClick={() => onSelectPlayer(p.id)}
+                                >
                                   <PlayerAvatar
                                     player={p}
                                     teamColor={userTeam.color}
@@ -671,14 +673,28 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                                     size={28}
                                   />
                                   <PosPill pos={p.primaryPos} />
-                                  <span style={{ fontWeight: 800 }}>{p.name}</span>
-                                  <StarBadge player={p} />
-                                  <AgeBadge age={p.age} />
-                                </div>
-                                <span style={{ fontSize: '11px', fontWeight: 800, color: isProt ? 'var(--accent-blue)' : 'var(--text-muted)' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', minWidth: 0 }}>
+                                    <span style={{ fontWeight: 800 }}>{p.name}</span>
+                                    <StarBadge player={p} />
+                                    <AgeBadge age={p.age} />
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  className={isProt ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                                  style={{ minHeight: '30px', padding: '4px 9px', fontSize: '11px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                  disabled={!isProt && activeProt.length >= 28}
+                                  onClick={() => {
+                                    if (isProt) {
+                                      setProtectedSet(activeProt.filter((id) => id !== p.id));
+                                    } else if (activeProt.length < 28) {
+                                      setProtectedSet([...activeProt, p.id]);
+                                    }
+                                  }}
+                                >
                                   {isProt ? '🔒 保護' : '保護外'}
-                                </span>
-                              </button>
+                                </button>
+                              </div>
                             );
                           })}
                         </div>

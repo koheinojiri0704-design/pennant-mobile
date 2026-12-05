@@ -14,6 +14,7 @@ import { TRADE_DEADLINE_DAY } from '../../engine/seasonController';
 import { evaluateTradeProposal, executeTrade } from '../../engine/trade';
 import type { GameState, TeamFacilities } from '../../types';
 import { AgeBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
+import { PendingTradeOfferCard } from '../common/PendingTradeOfferCard';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { PositionNeedStrip } from '../roster/PositionNeedStrip';
 
@@ -177,31 +178,19 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
       {sub === 'trade' && (
         <>
           {state.pendingTradeOffer && (
-            <div className="alert-banner alert-info">
-              <div style={{ fontWeight: 800 }}>受信中のトレード打診</div>
-              <div style={{ fontSize: '12px' }}>{state.pendingTradeOffer.message}</div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  className="btn-primary btn-sm"
-                  style={{ minHeight: '34px' }}
-                  onClick={() => {
-                    mutateGame((draft) => respondToPendingTradeOffer(draft, true));
-                    notify('トレードが成立しました！');
-                  }}
-                >
-                  承諾
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  style={{ minHeight: '34px' }}
-                  onClick={() => mutateGame((draft) => respondToPendingTradeOffer(draft, false))}
-                >
-                  断る
-                </button>
-              </div>
-            </div>
+            <PendingTradeOfferCard
+              state={state}
+              offer={state.pendingTradeOffer}
+              onSelectPlayer={onSelectPlayer}
+              onAccept={() => {
+                mutateGame((draft) => respondToPendingTradeOffer(draft, true));
+                notify('トレードが成立しました！');
+              }}
+              onDecline={() => {
+                mutateGame((draft) => respondToPendingTradeOffer(draft, false));
+                notify('トレード打診を断りました。');
+              }}
+            />
           )}
 
           {isPastDeadline ? (
@@ -240,24 +229,26 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
 
               {/* Own players to send */}
               <div>
-                <div style={{ fontSize: '12px', fontWeight: 800, marginBottom: '4px' }}>
-                  放出する自球団選手（{userGiveIds.length}/3）
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 800 }}>
+                    放出する自球団選手（{userGiveIds.length}/3）
+                  </span>
+                  <span className="section-sub">タップで詳細・右で選択</span>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '165px', overflowY: 'auto' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '190px', overflowY: 'auto' }}>
                   {teamPlayers.map((p) => {
                     const sel = userGiveIds.includes(p.id);
                     return (
-                      <button
+                      <div
                         key={p.id}
-                        type="button"
                         className={`player-row ${sel ? 'selected-row' : ''}`}
-                        style={{ width: '100%', textAlign: 'left', padding: '6px 8px' }}
-                        onClick={() => {
-                          if (sel) setUserGiveIds(userGiveIds.filter((id) => id !== p.id));
-                          else if (userGiveIds.length < 3) setUserGiveIds([...userGiveIds, p.id]);
-                        }}
+                        style={{ padding: '6px 8px' }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left', flex: 1, minWidth: 0 }}
+                          onClick={() => onSelectPlayer(p.id)}
+                        >
                           <PlayerAvatar
                             player={p}
                             teamColor={userTeam.color}
@@ -265,12 +256,30 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                             size={28}
                           />
                           <PosPill pos={p.primaryPos} />
-                          <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
-                          <StarBadge player={p} />
-                          <AgeBadge age={p.age} />
-                        </div>
-                        <span className="tabular section-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSalary(p.contract.salary)}</span>
-                      </button>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
+                              <StarBadge player={p} />
+                              <AgeBadge age={p.age} />
+                            </div>
+                            <div className="tabular section-sub">
+                              {p.rosterStatus === 'ichigun' ? '1軍' : '2軍'} / {formatSalary(p.contract.salary)}
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className={sel ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                          style={{ minHeight: '30px', padding: '4px 9px', fontSize: '11px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                          disabled={!sel && userGiveIds.length >= 3}
+                          onClick={() => {
+                            if (sel) setUserGiveIds(userGiveIds.filter((id) => id !== p.id));
+                            else if (userGiveIds.length < 3) setUserGiveIds([...userGiveIds, p.id]);
+                          }}
+                        >
+                          {sel ? '✓ 選択中' : '選択'}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -278,24 +287,26 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
 
               {/* Partner players to acquire */}
               <div>
-                <div style={{ fontSize: '12px', fontWeight: 800, marginBottom: '4px' }}>
-                  獲得したい相手選手（{cpuGiveIds.length}/3）
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 800 }}>
+                    獲得したい相手選手（{cpuGiveIds.length}/3）
+                  </span>
+                  <span className="section-sub">タップで詳細・右で選択</span>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '165px', overflowY: 'auto' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '190px', overflowY: 'auto' }}>
                   {partnerPlayers.map((p) => {
                     const sel = cpuGiveIds.includes(p.id);
                     return (
-                      <button
+                      <div
                         key={p.id}
-                        type="button"
                         className={`player-row ${sel ? 'selected-row' : ''}`}
-                        style={{ width: '100%', textAlign: 'left', padding: '6px 8px' }}
-                        onClick={() => {
-                          if (sel) setCpuGiveIds(cpuGiveIds.filter((id) => id !== p.id));
-                          else if (cpuGiveIds.length < 3) setCpuGiveIds([...cpuGiveIds, p.id]);
-                        }}
+                        style={{ padding: '6px 8px' }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left', flex: 1, minWidth: 0 }}
+                          onClick={() => onSelectPlayer(p.id)}
+                        >
                           <PlayerAvatar
                             player={p}
                             teamColor={partnerTeam.color}
@@ -303,12 +314,30 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                             size={28}
                           />
                           <PosPill pos={p.primaryPos} />
-                          <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
-                          <StarBadge player={p} />
-                          <AgeBadge age={p.age} />
-                        </div>
-                        <span className="tabular section-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSalary(p.contract.salary)}</span>
-                      </button>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
+                              <StarBadge player={p} />
+                              <AgeBadge age={p.age} />
+                            </div>
+                            <div className="tabular section-sub">
+                              {p.rosterStatus === 'ichigun' ? '1軍' : '2軍'} / {formatSalary(p.contract.salary)}
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className={sel ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                          style={{ minHeight: '30px', padding: '4px 9px', fontSize: '11px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                          disabled={!sel && cpuGiveIds.length >= 3}
+                          onClick={() => {
+                            if (sel) setCpuGiveIds(cpuGiveIds.filter((id) => id !== p.id));
+                            else if (cpuGiveIds.length < 3) setCpuGiveIds([...cpuGiveIds, p.id]);
+                          }}
+                        >
+                          {sel ? '✓ 選択中' : '選択'}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -403,9 +432,11 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                     <div key={cand.id} className="player-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '5px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <PlayerAvatar player={cand.truePlayer} teamColor="#334155" secondaryColor="#0F172A" size={28} />
                           <PosPill pos={cand.primaryPos} />
                           <strong>{cand.name}</strong>
-                          <span className="section-sub">{cand.age}歳・{cand.originCountry}</span>
+                          <AgeBadge age={cand.age} />
+                          <span className="section-sub">{cand.originCountry}</span>
                         </div>
                         <span className="tabular" style={{ fontWeight: 800 }}>{formatSalary(cand.askingSalary)}</span>
                       </div>
