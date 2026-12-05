@@ -21,9 +21,9 @@ export const FACILITY_DESCRIPTIONS: Record<
     effectPerLv: '能力評価誤差の縮小＆隠れ逸材の発見率UP',
   },
   training: {
-    label: '練習設備',
-    shortDesc: '1軍・2軍選手の育成＆覚醒促進',
-    effectPerLv: '経験値取得+14%/Lv、春季/シーズン覚醒率UP',
+    label: 'コーチ陣・練習設備',
+    shortDesc: '育成・覚醒促進＋成長タイプの見極め精度UP',
+    effectPerLv: '経験値取得+14%/Lv、覚醒率UP、選手詳細の担当コーチメモ精度向上',
   },
   medical: {
     label: '医務・リハビリ',

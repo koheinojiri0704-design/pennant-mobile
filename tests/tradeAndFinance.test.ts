@@ -184,4 +184,56 @@ describe('Roster Rules, Injuries, Awakenings, Trades, Finance & Persistence', ()
     expect(minStar).toBeGreaterThanOrEqual(60);
     expect(maxStar).toBeGreaterThan(minStar + 120);
   });
+
+  it('produces deterministic coach growth memos that scale in accuracy from Lv.1 to Lv.5', async () => {
+    const { getCoachGrowthMemo } = await import('../src/engine/scouting');
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+    const roster = Object.values(state.players).filter((p) => p.teamId === 'tokyo_emp');
+    const target = { ...roster[0], growthType: 'super_late' as const };
+
+    const lv1a = getCoachGrowthMemo(target, 1, true);
+    const lv1b = getCoachGrowthMemo(target, 1, true);
+    expect(lv1a).toEqual(lv1b);
+    expect(lv1a.confidenceLabel).toBe('低');
+    expect(lv1a.phaseHint).toBeUndefined();
+
+    const lv5 = getCoachGrowthMemo(target, 5, true);
+    expect(lv5.confidenceLabel).toBe('極高');
+    expect(lv5.memo).toContain('【確定評価：超晩成型');
+    expect(lv5.phaseHint).toBeDefined();
+
+    const earlyPlayer = { ...roster[1], growthType: 'early' as const };
+    const lv5Early = getCoachGrowthMemo(earlyPlayer, 5, true);
+    expect(lv5Early.memo).toContain('【確定評価：早熟型');
+
+    // Opposing team scouting lags behind own team at the same nominal level
+    const oppLv5 = getCoachGrowthMemo(target, 5, false);
+    expect(oppLv5.confidenceLabel).toBe('高');
+    expect(oppLv5.observerLabel).toContain('スカウト所見');
+  });
+
+  it('analyzes a team roster across 10 position buckets, 5 age bands, and GM insights', async () => {
+    const { analyzeTeamRoster } = await import('../src/engine/teamAnalysis');
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+    const teamPlayers = Object.values(state.players).filter((p) => p.teamId === 'tokyo_emp');
+    const analysis = analyzeTeamRoster(teamPlayers);
+
+    expect(analysis.buckets).toHaveLength(10);
+    expect(analysis.ageBands).toHaveLength(5);
+
+    const bucketSum = analysis.buckets.reduce((sum, b) => sum + b.count, 0);
+    const bandSum = analysis.ageBands.reduce((sum, b) => sum + b.total, 0);
+    expect(bucketSum).toBe(analysis.totalCount);
+    expect(bandSum).toBe(analysis.totalCount);
+    expect(analysis.pitcherCount + analysis.batterCount).toBe(analysis.totalCount);
+    expect(analysis.insights.length).toBeGreaterThanOrEqual(1);
+
+    // Shortage alert appears when a position is thinned out
+    const withoutCatchers = teamPlayers.filter((p) => p.primaryPos !== 'C');
+    const shortAnalysis = analyzeTeamRoster(withoutCatchers);
+    const cBucket = shortAnalysis.buckets.find((b) => b.key === 'C');
+    expect(cBucket?.status).toBe('short');
+    expect(shortAnalysis.insights.some((i) => i.severity === 'danger')).toBe(true);
+  });
 });
+

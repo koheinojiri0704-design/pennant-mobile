@@ -21,7 +21,8 @@ import {
 } from '../../engine/offseason';
 import { calcPlayerOverall, formatFunds, formatSalary } from '../../engine/ratings';
 import type { GameState } from '../../types';
-import { PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
+import { AgeBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
+import { PositionNeedStrip } from '../roster/PositionNeedStrip';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
 interface Props {
@@ -165,6 +166,9 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
               <h3 className="card-title">支配下枠整理（現在 {userRoster.length} / 70人）</h3>
               <span className="section-sub">ドラフト指名分の枠を確保</span>
             </div>
+            <div style={{ marginBottom: '8px' }}>
+              <PositionNeedStrip state={state} />
+            </div>
             <div className="seg-tabs" style={{ marginBottom: '8px' }}>
               <button type="button" className={`seg-tab ${cutFilter === 'all' ? 'active' : ''}`} onClick={() => setCutFilter('all')}>全員</button>
               <button type="button" className={`seg-tab ${cutFilter === 'P' ? 'active' : ''}`} onClick={() => setCutFilter('P')}>投手</button>
@@ -192,7 +196,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 800, fontSize: '13px' }}>{p.name}</span>
                           <StarBadge player={p} />
-                          <span className="section-sub">{p.age}歳</span>
+                          <AgeBadge age={p.age} />
                         </div>
                         <div className="tabular section-sub">{formatSalary(p.contract.salary)}</div>
                       </div>
@@ -229,6 +233,9 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                 <h3 className="card-title">ドラフト1巡目・入札指名</h3>
                 <span className="section-sub">競合時は抽選！</span>
               </div>
+              <div style={{ marginBottom: '8px' }}>
+                <PositionNeedStrip state={state} />
+              </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', maxHeight: '420px', overflowY: 'auto' }}>
                 {os.draft.prospects.slice(0, 28).map((pr) => {
                   const sel = selectedR1Id === pr.id;
@@ -245,6 +252,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                           <PlayerAvatar player={pr.truePlayer} teamColor="#334155" secondaryColor="#0F172A" size={28} />
                           <PosPill pos={pr.primaryPos} />
                           <span style={{ fontWeight: 900 }}>{pr.name}</span>
+                          <AgeBadge age={pr.age} />
                           <span className="section-sub">{pr.origin}・{pr.schoolOrOrg}</span>
                         </div>
                         <span style={{ fontSize: '11px', fontWeight: 800, color: '#D97706' }}>
@@ -313,6 +321,9 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                 <h3 className="card-title">第{os.draft.round}巡目 {userTeam.shortName}の指名番</h3>
                 <span className="section-sub">枠 {userRoster.length}/70</span>
               </div>
+              <div style={{ marginBottom: '8px' }}>
+                <PositionNeedStrip state={state} />
+              </div>
               <div className="seg-tabs" style={{ marginBottom: '8px' }}>
                 <button type="button" className={`seg-tab ${draftPosFilter === 'all' ? 'active' : ''}`} onClick={() => setDraftPosFilter('all')}>全員</button>
                 <button type="button" className={`seg-tab ${draftPosFilter === 'P' ? 'active' : ''}`} onClick={() => setDraftPosFilter('P')}>投手</button>
@@ -330,7 +341,8 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <PosPill pos={pr.primaryPos} />
                             <strong style={{ fontSize: '13px' }}>{pr.name}</strong>
-                            <span className="section-sub">{pr.age}歳・{pr.origin}</span>
+                            <AgeBadge age={pr.age} />
+                            <span className="section-sub">{pr.origin}</span>
                           </div>
                           <div style={{ display: 'flex', gap: '6px', marginTop: '3px', fontSize: '11px', alignItems: 'center' }}>
                             <span>将来:{pr.displayedGrades.potentialRank}</span>
@@ -402,7 +414,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                       >
                         <PosPill pos={c.pos} />
                         <strong>{c.playerName}</strong>
-                        <span className="section-sub">({c.age}歳)</span>
+                        <AgeBadge age={c.age} />
                       </button>
                       <span className="tabular section-sub">
                         前季 {formatSalary(c.prevSalary)} → 適正 {formatSalary(c.fairSalary)}
@@ -545,7 +557,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                               <span style={{ fontWeight: 800 }}>{p.name}</span>
                               <StarBadge player={p} />
-                              <span className="section-sub">{p.age}歳</span>
+                              <AgeBadge age={p.age} />
                             </div>
                             <div className="tabular section-sub">{formatSalary(p.contract.salary)}</div>
                           </div>
@@ -593,7 +605,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                           {r.playerName}
                         </button>
                       </div>
-                      <span className="section-sub">{r.age}歳</span>
+                      <AgeBadge age={r.age} />
                     </div>
                   );
                 })}
@@ -661,7 +673,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                                   <PosPill pos={p.primaryPos} />
                                   <span style={{ fontWeight: 800 }}>{p.name}</span>
                                   <StarBadge player={p} />
-                                  <span className="section-sub">{p.age}歳</span>
+                                  <AgeBadge age={p.age} />
                                 </div>
                                 <span style={{ fontSize: '11px', fontWeight: 800, color: isProt ? 'var(--accent-blue)' : 'var(--text-muted)' }}>
                                   {isProt ? '🔒 保護' : '保護外'}
@@ -731,7 +743,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                                     <span style={{ fontWeight: 800 }}>{p.name}</span>
                                     <StarBadge player={p} />
-                                    <span className="section-sub">({p.age}歳)</span>
+                                    <AgeBadge age={p.age} />
                                   </div>
                                   <div className="section-sub">{formatSalary(p.contract.salary)}</div>
                                 </div>
@@ -789,7 +801,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                               <PosPill pos={p.primaryPos} />
                               <strong>{p.name}</strong>
                               <StarBadge player={p} />
-                              <span className="section-sub">{p.age}歳</span>
+                              <AgeBadge age={p.age} />
                             </button>
                             <span
                               style={{
@@ -893,7 +905,8 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
                       <PlayerAvatar player={cand.truePlayer} teamColor="#334155" secondaryColor="#0F172A" size={28} />
                       <PosPill pos={cand.primaryPos} />
                       <strong>{cand.name}</strong>
-                      <span className="section-sub">{cand.age}歳・{cand.originCountry}</span>
+                      <AgeBadge age={cand.age} />
+                      <span className="section-sub">{cand.originCountry}</span>
                     </div>
                     <span className="tabular" style={{ fontWeight: 800, fontSize: '12px' }}>
                       {formatSalary(cand.askingSalary)}

@@ -15,7 +15,7 @@ export function useGameState() {
   const stateRef = useRef<GameState | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [rosterSubTab, setRosterSubTab] = useState<'lineup' | 'pitching' | 'farm' | 'strategy'>('lineup');
+  const [rosterSubTab, setRosterSubTab] = useState<'lineup' | 'pitching' | 'farm' | 'analysis' | 'strategy'>('lineup');
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [showDigestModal, setShowDigestModal] = useState(false);

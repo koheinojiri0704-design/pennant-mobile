@@ -186,3 +186,15 @@ export function InjuryPill({ player }: { player: Player }) {
     </span>
   );
 }
+
+export function AgeBadge({ age }: { age: number }) {
+  const cls =
+    age <= 22
+      ? 'age-young'
+      : age <= 28
+        ? 'age-prime'
+        : age <= 33
+          ? 'age-mid'
+          : 'age-vet';
+  return <span className={`age-badge ${cls}`}>{age}歳</span>;
+}

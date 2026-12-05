@@ -20,14 +20,15 @@ import {
   updateUserStrategy,
 } from '../../engine/rosterActions';
 import type { GameState, Player, Position } from '../../types';
-import { ConditionBadge, InjuryPill, MiniRankStat, PosPill, StarBadge } from '../common/Badges';
+import { AgeBadge, ConditionBadge, InjuryPill, MiniRankStat, PosPill, StarBadge } from '../common/Badges';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { FieldDiamond } from './FieldDiamond';
+import { TeamAnalysisView } from './TeamAnalysisView';
 
 interface Props {
   state: GameState;
-  subTab: 'lineup' | 'pitching' | 'farm' | 'strategy';
-  setSubTab: (t: 'lineup' | 'pitching' | 'farm' | 'strategy') => void;
+  subTab: 'lineup' | 'pitching' | 'farm' | 'analysis' | 'strategy';
+  setSubTab: (t: 'lineup' | 'pitching' | 'farm' | 'analysis' | 'strategy') => void;
   mutateGame: (fn: (draft: GameState) => void) => void;
   onSelectPlayer: (playerId: string) => void;
   notify: (msg: string) => void;
@@ -108,6 +109,9 @@ export function RosterTab({
         </button>
         <button type="button" className={`seg-tab ${subTab === 'farm' ? 'active' : ''}`} onClick={() => setSubTab('farm')}>
           1軍/2軍
+        </button>
+        <button type="button" className={`seg-tab ${subTab === 'analysis' ? 'active' : ''}`} onClick={() => setSubTab('analysis')}>
+          戦力分析
         </button>
         <button type="button" className={`seg-tab ${subTab === 'strategy' ? 'active' : ''}`} onClick={() => setSubTab('strategy')}>
           采配・育成
@@ -226,6 +230,7 @@ export function RosterTab({
                             <span style={{ fontWeight: 800, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {pl.name}
                             </span>
+                            <AgeBadge age={pl.age} />
                             <StarBadge player={pl} />
                             <ConditionBadge condition={pl.condition} />
                           </div>
@@ -288,6 +293,7 @@ export function RosterTab({
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 800 }}>{pl.name}</span>
+                        <AgeBadge age={pl.age} />
                         <StarBadge player={pl} />
                         <ConditionBadge condition={pl.condition} />
                       </div>
@@ -362,6 +368,7 @@ export function RosterTab({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 800 }}>{p.name}</span>
                           <StarBadge player={p} />
+                          <AgeBadge age={p.age} />
                           {isNext && (
                             <span style={{ fontSize: '10px', fontWeight: 800, background: '#DBEAFE', color: '#1E40AF', padding: '1px 5px', borderRadius: '4px' }}>
                               次戦先発
@@ -435,6 +442,7 @@ export function RosterTab({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 800 }}>{p.name}</span>
                           <StarBadge player={p} />
+                          <AgeBadge age={p.age} />
                           <ConditionBadge condition={p.condition} />
                         </div>
                         <div className="tabular section-sub" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
@@ -541,6 +549,7 @@ export function RosterTab({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 800 }}>{p.name}</span>
                           <StarBadge player={p} />
+                          <AgeBadge age={p.age} />
                           {p.isForeign && <span className="section-sub">(外)</span>}
                           <ConditionBadge condition={p.condition} />
                           <InjuryPill player={p} />
@@ -602,7 +611,7 @@ export function RosterTab({
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 800 }}>{p.name}</span>
                             <StarBadge player={p} />
-                            <span className="section-sub">({p.age}歳)</span>
+                            <AgeBadge age={p.age} />
                             <ConditionBadge condition={p.condition} />
                             <InjuryPill player={p} />
                             {cooldownLeft > 0 && (
@@ -642,6 +651,11 @@ export function RosterTab({
             </div>
           </div>
         </>
+      )}
+
+      {/* SUBTAB 3.5: ROSTER ANALYSIS */}
+      {subTab === 'analysis' && (
+        <TeamAnalysisView state={state} onSelectPlayer={onSelectPlayer} />
       )}
 
       {/* SUBTAB 4: STRATEGY & PRACTICE */}

@@ -9,7 +9,7 @@ import {
   formatSalary,
 } from '../../engine/ratings';
 import type { GameState, LeagueId, Player } from '../../types';
-import { ConditionBadge, PosPill, StarBadge, TeamBadge } from '../common/Badges';
+import { AgeBadge, ConditionBadge, PosPill, StarBadge, TeamBadge } from '../common/Badges';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
 interface Props {
@@ -186,6 +186,7 @@ export function StatsTab({ state, onSelectPlayer, onOpenGame }: Props) {
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <PosPill pos={p.primaryPos} />
                             <span style={{ fontWeight: 700, color: 'var(--accent-blue)' }}>{p.name}</span>
+                            <AgeBadge age={p.age} />
                             <ConditionBadge condition={p.condition} />
                           </span>
                         </td>
@@ -232,6 +233,7 @@ export function StatsTab({ state, onSelectPlayer, onOpenGame }: Props) {
                               {p.pitcherRole}
                             </span>
                             <span style={{ fontWeight: 700, color: 'var(--accent-blue)' }}>{p.name}</span>
+                            <AgeBadge age={p.age} />
                             <ConditionBadge condition={p.condition} />
                           </span>
                         </td>
@@ -301,6 +303,7 @@ export function StatsTab({ state, onSelectPlayer, onOpenGame }: Props) {
                       <TeamBadge team={state.teams[p.teamId!]} />
                       <span style={{ fontWeight: 800 }}>{p.name}</span>
                       <StarBadge player={p} />
+                      <AgeBadge age={p.age} />
                     </div>
                     <span className="tabular" style={{ fontWeight: 900 }}>{cat.fmt(p)}</span>
                   </button>
@@ -416,9 +419,10 @@ export function StatsTab({ state, onSelectPlayer, onOpenGame }: Props) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 800 }}>{p.name}</span>
                       <StarBadge player={p} />
+                      <AgeBadge age={p.age} />
                     </div>
                     <div className="tabular section-sub">
-                      {p.age}歳 / {p.rosterStatus === 'ichigun' ? '1軍' : '2軍'} / {formatSalary(p.contract.salary)}
+                      {p.rosterStatus === 'ichigun' ? '1軍' : '2軍'} / {formatSalary(p.contract.salary)}
                     </div>
                   </div>
                 </div>

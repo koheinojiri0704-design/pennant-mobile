@@ -726,3 +726,122 @@ button {
   border: 1px solid #14532D;
   background: radial-gradient(circle at 50% 82%, #1E7E44 0%, #166534 65%, #12522B 100%);
 }
+
+/* Age Generation Badges */
+.age-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.age-young { background: #E0F2FE; color: #0369A1; }
+.age-prime { background: #ECFDF5; color: #047857; }
+.age-mid { background: #FEF3C7; color: #B45309; }
+.age-vet { background: #FEE2E2; color: #B91C1C; }
+
+/* Coach Growth Memo */
+.coach-memo-box {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #F8FAFC 0%, #F1F5F9 100%);
+  border: 1px solid #CBD5E1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Position Need Strip (Trade / Draft / Cuts Helper) */
+.pos-need-strip {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.pos-need-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pos-need-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.pos-need-short { background: #FEF2F2; color: #B91C1C; border-color: #FCA5A5; }
+.pos-need-aging { background: #FFFBEB; color: #B45309; border-color: #FCD34D; }
+.pos-need-surplus { background: #EFF6FF; color: #1D4ED8; border-color: #93C5FD; }
+.pos-need-balanced { background: #F8FAFC; color: #475569; border-color: #E2E8F0; }
+
+/* Position × Age Heatmap Matrix */
+.analysis-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.analysis-matrix th {
+  padding: 6px 3px;
+  text-align: center;
+  font-weight: 800;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.analysis-matrix th:first-child {
+  text-align: left;
+  padding-left: 4px;
+}
+
+.analysis-matrix td {
+  padding: 6px 3px;
+  text-align: center;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.analysis-matrix td:first-child {
+  text-align: left;
+  padding-left: 4px;
+  font-weight: 800;
+}
+
+.analysis-matrix tr.selected-matrix-row td {
+  background-color: #EFF6FF;
+}
+
+.heat-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  border-radius: 4px;
+  font-weight: 800;
+}
+
+.age-bar-row {
+  display: grid;
+  grid-template-columns: 50px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+

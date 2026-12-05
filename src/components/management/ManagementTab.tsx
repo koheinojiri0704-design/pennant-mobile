@@ -13,8 +13,9 @@ import {
 import { TRADE_DEADLINE_DAY } from '../../engine/seasonController';
 import { evaluateTradeProposal, executeTrade } from '../../engine/trade';
 import type { GameState, TeamFacilities } from '../../types';
-import { PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
+import { AgeBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
 import { PlayerAvatar } from '../common/PlayerAvatar';
+import { PositionNeedStrip } from '../roster/PositionNeedStrip';
 
 interface Props {
   state: GameState;
@@ -214,6 +215,8 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                 <h3 className="card-title">トレード交渉（最大3対3＋金銭）</h3>
               </div>
 
+              <PositionNeedStrip state={state} />
+
               <div>
                 <label htmlFor="trade-partner" className="section-sub" style={{ display: 'block', marginBottom: '4px' }}>
                   交渉相手球団
@@ -264,7 +267,7 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                           <PosPill pos={p.primaryPos} />
                           <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
                           <StarBadge player={p} />
-                          <span className="section-sub" style={{ whiteSpace: 'nowrap' }}>{p.age}歳</span>
+                          <AgeBadge age={p.age} />
                         </div>
                         <span className="tabular section-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSalary(p.contract.salary)}</span>
                       </button>
@@ -302,7 +305,7 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                           <PosPill pos={p.primaryPos} />
                           <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
                           <StarBadge player={p} />
-                          <span className="section-sub" style={{ whiteSpace: 'nowrap' }}>{p.age}歳</span>
+                          <AgeBadge age={p.age} />
                         </div>
                         <span className="tabular section-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSalary(p.contract.salary)}</span>
                       </button>
@@ -447,7 +450,7 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                               <span style={{ fontWeight: 800 }}>{p.name}</span>
                               <StarBadge player={p} />
-                              <span className="section-sub">({p.age}歳)</span>
+                              <AgeBadge age={p.age} />
                             </div>
                             <div className="tabular section-sub">年俸目安 {formatSalary(Math.max(800, Math.round(p.contract.salary * 0.7)))}</div>
                           </div>

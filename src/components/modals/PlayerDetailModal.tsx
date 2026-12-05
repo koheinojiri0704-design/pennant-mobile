@@ -11,8 +11,9 @@ import {
   ratingToRank,
   velocityToRank,
 } from '../../engine/ratings';
+import { getCoachGrowthMemo } from '../../engine/scouting';
 import type { GameState, Player, SubGrade, TrainingFocus } from '../../types';
-import { ConditionBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
+import { AgeBadge, ConditionBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
 import { PitchCompass, TrajectoryArrow } from '../common/PawapuroCharts';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
@@ -95,16 +96,14 @@ const PITCHER_FOCUSES: { value: TrainingFocus; label: string }[] = [
 
 export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocus }: Props) {
   const team = player.teamId ? state.teams[player.teamId] : null;
+  const userTeam = state.teams[state.userTeamId];
   const isUserPlayer = player.teamId === state.userTeamId;
   const cond = conditionLabel(player.condition);
-  const growthLabel =
-    player.growthType === 'early'
-      ? '早熟'
-      : player.growthType === 'normal'
-        ? '普通'
-        : player.growthType === 'late'
-          ? '晩成'
-          : '超晩成';
+
+  const facilityLv = isUserPlayer
+    ? userTeam?.facilities.training ?? 2
+    : userTeam?.facilities.scout ?? 2;
+  const coachReport = getCoachGrowthMemo(player, facilityLv, isUserPlayer);
 
   const b = player.seasonBatting;
   const pt = player.seasonPitching;
@@ -125,6 +124,7 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                 {team && <TeamBadge team={team} />}
                 <PosPill pos={player.primaryPos} />
+                <AgeBadge age={player.age} />
                 <StarBadge player={player} size="lg" />
               </div>
               <div style={{ fontWeight: 900, fontSize: '16px', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px' }}>
@@ -134,7 +134,7 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
                 </span>
               </div>
               <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                {player.age}歳 / プロ{player.proYears}年目 / {player.throws}投
+                プロ{player.proYears}年目 / {player.throws}投
                 {player.bats === 'S' ? '両' : player.bats === 'L' ? '左' : '右'}打
                 {player.isForeign ? ' / 外国人' : ''}
                 {player.awakened ? ' / ★覚醒' : ''}
@@ -217,7 +217,9 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
           <div className="card" style={{ padding: '10px 12px' }}>
             <div className="card-header" style={{ marginBottom: '8px' }}>
               <h3 className="card-title">選手能力</h3>
-              <span className="section-sub">成長: {growthLabel}</span>
+              <span className="section-sub">
+                {player.primaryPos === 'P' ? `${player.throws}投` : `${player.bats === 'S' ? '両' : player.bats === 'L' ? '左' : '右'}打`}
+              </span>
             </div>
 
             {player.primaryPos === 'P' ? (
@@ -277,6 +279,40 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
                     </span>
                   </div>
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Coach / Scout Growth Observation Memo (raw growthType hidden) */}
+          <div className="coach-memo-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontWeight: 900, fontSize: '12px', color: 'var(--bg-navy)' }}>
+                📋 {coachReport.observerLabel}
+              </span>
+              <span
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 800,
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  backgroundColor: coachReport.confidenceBg,
+                  color: coachReport.confidenceColor,
+                }}
+              >
+                見極め確度：{coachReport.confidenceLabel}
+              </span>
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+              {coachReport.memo}
+            </div>
+            {coachReport.phaseHint && (
+              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-blue)' }}>
+                {coachReport.phaseHint}
+              </div>
+            )}
+            {facilityLv < 5 && (
+              <div className="section-sub">
+                ※ 球団経営＞設備投資で「{isUserPlayer ? 'コーチ陣・練習設備' : 'スカウト網'}」を強化すると見極め精度が上がります
               </div>
             )}
           </div>
