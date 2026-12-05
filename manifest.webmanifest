@@ -1,0 +1,26 @@
+{
+  "name": "プロ野球ペナント — 球団経営シミュレーション",
+  "short_name": "プロ野球ペナント",
+  "description": "スマホで遊べる本格プロ野球ペナント・球団経営シミュレーション",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F1D33",
+  "theme_color": "#0F1D33",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
