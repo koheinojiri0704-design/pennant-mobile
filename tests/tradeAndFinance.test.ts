@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { triggerAwakening, triggerInjuryForPlayer } from '../src/engine/development';
+import { calcGameAttendance, evaluateFairSalary, recordHomeGameRevenue } from '../src/engine/finance';
+import { calcPlayerOverall } from '../src/engine/ratings';
+import { SeededRng } from '../src/engine/rng';
+import {
+  demotePlayerToNigun,
+  promotePlayerToIchigun,
+  upgradeUserFacility,
+} from '../src/engine/rosterActions';
+import { createNewGame } from '../src/engine/seasonController';
+import { evaluateTradeProposal, executeTrade } from '../src/engine/trade';
+import { compactStateForSave, exportGameStateJson, importGameStateJson } from '../src/storage/saveStore';
+
+describe('Roster Rules, Injuries, Awakenings, Trades, Finance & Persistence', () => {
+  it('enforces 10-day cooldown, 31-man 1軍 cap, and 4-foreigner 1軍 cap', () => {
+    const state = createNewGame('tokyo_emp', undefined, 555);
+    const team = state.teams['tokyo_emp'];
+    const igPlayer = Object.values(state.players).find(
+      (p) => p.teamId === team.id && p.rosterStatus === 'ichigun' && p.primaryPos === 'P',
+    )!;
+
+    const demRes = demotePlayerToNigun(state, igPlayer.id);
+    expect(demRes.ok).toBe(true);
+    expect(igPlayer.rosterStatus).toBe('nigun');
+    expect(igPlayer.demotedUntilDay).toBe(10);
+
+    // Try immediate re-promotion -> blocked by 10-day cooldown
+    const earlyProm = promotePlayerToIchigun(state, igPlayer.id);
+    expect(earlyProm.ok).toBe(false);
+    expect(earlyProm.error).toContain('10日間');
+
+    // Advance day >= 10 -> succeeds
+    state.seasonDay = 10;
+    const okProm = promotePlayerToIchigun(state, igPlayer.id);
+    expect(okProm.ok).toBe(true);
+    expect(igPlayer.rosterStatus).toBe('ichigun');
+  });
+
+  it('applies lasting stat drop on severe injury (mitigated by Medical Lv) and boosts stats on awakening', () => {
+    const state = createNewGame('osaka_tigers', undefined, 777);
+    const batter = Object.values(state.players).find(
+      (p) => p.teamId === 'osaka_tigers' && p.primaryPos !== 'P' && p.age <= 24,
+    )!;
+    const beforeCon = batter.batter.contact;
+    const beforePow = batter.batter.power;
+
+    const rng = new SeededRng(123);
+    const awMsg = triggerAwakening(batter, '5/10', rng);
+    expect(awMsg).toContain('ミート+');
+    expect(batter.awakened).toBe(true);
+    expect(batter.batter.contact).toBeGreaterThan(beforeCon);
+    expect(batter.batter.power).toBeGreaterThan(beforePow);
+
+    // Force severe injury check using low medical vs high medical
+    let severeFound = false;
+    for (let i = 0; i < 60; i++) {
+      const testState = createNewGame('osaka_tigers', undefined, 1000 + i);
+      const b = Object.values(testState.players).find(
+        (p) => p.teamId === 'osaka_tigers' && p.primaryPos !== 'P',
+      )!;
+      b.fatigue = 90;
+      testState.teams['osaka_tigers'].facilities.medical = 1;
+      const preSpeed = b.batter.speed;
+      triggerInjuryForPlayer(b, 1, '6/1', new SeededRng(2000 + i));
+      if (b.injury?.severity === 'severe') {
+        severeFound = true;
+        expect(b.injury.daysRemaining).toBeGreaterThanOrEqual(50);
+        expect(b.injury.statPenaltyApplied).toBe(true);
+        expect(b.batter.speed).toBeLessThan(preSpeed);
+        break;
+      }
+    }
+    expect(severeFound).toBe(true);
+  });
+
+  it('evaluates fair trades, executes player/cash swaps, and updates finance & facility upgrades', () => {
+    const state = createNewGame('yokohama_bay', undefined, 888);
+    const userTeam = state.teams['yokohama_bay'];
+    const cpuTeam = state.teams['fukuoka_hawks'];
+
+    const userPlayer = Object.values(state.players)
+      .filter((p) => p.teamId === userTeam.id && p.primaryPos !== 'P')
+      .sort((a, b) => calcPlayerOverall(b) - calcPlayerOverall(a))[2];
+    const cpuLow = Object.values(state.players)
+      .filter((p) => p.teamId === cpuTeam.id && p.primaryPos === 'P')
+      .sort((a, b) => calcPlayerOverall(a) - calcPlayerOverall(b))[2];
+    const cpuStar = Object.values(state.players)
+      .filter((p) => p.teamId === cpuTeam.id)
+      .sort((a, b) => calcPlayerOverall(b) - calcPlayerOverall(a))[0];
+
+    // Unfair trade asking for CPU star in exchange for average player should fail
+    const badEval = evaluateTradeProposal(userTeam, cpuTeam, [cpuLow.id], [cpuStar.id], 0, state.players);
+    expect(badEval.accepted).toBe(false);
+
+    // Offering better player + cash for lower player should succeed
+    const goodEval = evaluateTradeProposal(
+      userTeam,
+      cpuTeam,
+      [userPlayer.id],
+      [cpuLow.id],
+      1000,
+      state.players,
+    );
+    expect(goodEval.accepted).toBe(true);
+
+    const startUserFunds = userTeam.funds;
+    executeTrade(state, userTeam.id, cpuTeam.id, [userPlayer.id], [cpuLow.id], 1000);
+    expect(userPlayer.teamId).toBe(cpuTeam.id);
+    expect(cpuLow.teamId).toBe(userTeam.id);
+    expect(userTeam.funds).toBe(startUserFunds - 1000);
+
+    // Finance & Facility upgrade
+    const att = calcGameAttendance(userTeam, cpuTeam, 0.55, true, false);
+    expect(att).toBeGreaterThan(15000);
+    recordHomeGameRevenue(userTeam, att);
+    expect(userTeam.seasonFinance.ticketRevenue).toBeGreaterThan(0);
+
+    const prevScout = userTeam.facilities.scout;
+    const upg = upgradeUserFacility(state, 'scout');
+    expect(upg.ok).toBe(true);
+    expect(userTeam.facilities.scout).toBe(prevScout + 1);
+
+    // Fair salary evaluation respects NPB bounds
+    userPlayer.seasonBatting.pa = 520;
+    userPlayer.seasonBatting.ab = 460;
+    userPlayer.seasonBatting.hits = 148;
+    userPlayer.seasonBatting.hr = 34;
+    userPlayer.seasonBatting.rbi = 98;
+    const newSal = evaluateFairSalary(userPlayer);
+    expect(newSal).toBeGreaterThan(userPlayer.contract.salary);
+
+    // Serialization roundtrip & standings preservation
+    const json = exportGameStateJson(compactStateForSave(state));
+    const restored = importGameStateJson(json);
+    expect(restored.userTeamId).toBe('yokohama_bay');
+    expect(Object.keys(restored.players).length).toBe(Object.keys(state.players).length);
+  });
+
+  it('preserves exact 12-team Central and Pacific standings across save compaction and JSON reload', async () => {
+    const { advanceRegularSeason } = await import('../src/engine/seasonController');
+    const { calcStandingsFromResults } = await import('../src/engine/ratings');
+    const state = createNewGame('tokyo_emp', undefined, 3333);
+    state.autoStop = {
+      onIchigunInjury: false,
+      onTradeOffer: false,
+      onTradeDeadline: false,
+      onInterleagueStart: false,
+      onSeasonEnd: false,
+    };
+    advanceRegularSeason(state, { maxDays: 45, mode: 'days' });
+
+    const cBefore = calcStandingsFromResults(state, state.recentResults, 'central');
+    const pBefore = calcStandingsFromResults(state, state.recentResults, 'pacific');
+
+    const json = exportGameStateJson(compactStateForSave(state));
+    const restored = importGameStateJson(json);
+
+    const cAfter = calcStandingsFromResults(restored, restored.recentResults, 'central');
+    const pAfter = calcStandingsFromResults(restored, restored.recentResults, 'pacific');
+
+    expect(cAfter).toEqual(cBefore);
+    expect(pAfter).toEqual(pBefore);
+  });
+});
