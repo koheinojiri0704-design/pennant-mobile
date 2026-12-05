@@ -13,7 +13,8 @@ import {
 import { TRADE_DEADLINE_DAY } from '../../engine/seasonController';
 import { evaluateTradeProposal, executeTrade } from '../../engine/trade';
 import type { GameState, TeamFacilities } from '../../types';
-import { PosPill, RankBadge, TeamBadge, ValueRankBadge } from '../common/Badges';
+import { PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 
 interface Props {
   state: GameState;
@@ -159,7 +160,9 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                       強化 ({formatFunds(cost)})
                     </button>
                   ) : (
-                    <span className="rank-badge rank-S" style={{ width: 'auto', padding: '0 8px' }}>MAX</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', padding: '3px 9px', borderRadius: '6px', background: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', fontWeight: 900, fontSize: '11px' }}>
+                      MAX
+                    </span>
                   )}
                 </div>
                 <div className="section-sub" style={{ marginTop: '6px' }}>{info.effectPerLv}</div>
@@ -251,12 +254,19 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                           else if (userGiveIds.length < 3) setUserGiveIds([...userGiveIds, p.id]);
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, flexWrap: 'wrap' }}>
+                          <PlayerAvatar
+                            player={p}
+                            teamColor={userTeam.color}
+                            secondaryColor={userTeam.secondaryColor}
+                            size={28}
+                          />
                           <PosPill pos={p.primaryPos} />
-                          <ValueRankBadge value={calcPlayerOverall(p)} />
-                          <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name} ({p.age}歳)</span>
+                          <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
+                          <StarBadge player={p} />
+                          <span className="section-sub" style={{ whiteSpace: 'nowrap' }}>{p.age}歳</span>
                         </div>
-                        <span className="tabular section-sub">{formatSalary(p.contract.salary)}</span>
+                        <span className="tabular section-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSalary(p.contract.salary)}</span>
                       </button>
                     );
                   })}
@@ -282,12 +292,19 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                           else if (cpuGiveIds.length < 3) setCpuGiveIds([...cpuGiveIds, p.id]);
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, flexWrap: 'wrap' }}>
+                          <PlayerAvatar
+                            player={p}
+                            teamColor={partnerTeam.color}
+                            secondaryColor={partnerTeam.secondaryColor}
+                            size={28}
+                          />
                           <PosPill pos={p.primaryPos} />
-                          <ValueRankBadge value={calcPlayerOverall(p)} />
-                          <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name} ({p.age}歳)</span>
+                          <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
+                          <StarBadge player={p} />
+                          <span className="section-sub" style={{ whiteSpace: 'nowrap' }}>{p.age}歳</span>
                         </div>
-                        <span className="tabular section-sub">{formatSalary(p.contract.salary)}</span>
+                        <span className="tabular section-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSalary(p.contract.salary)}</span>
                       </button>
                     );
                   })}
@@ -423,11 +440,15 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '280px', overflowY: 'auto' }}>
                     {freeAgents.slice(0, 25).map((p) => (
                       <div key={p.id} className="player-row">
-                        <button type="button" style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left' }} onClick={() => onSelectPlayer(p.id)}>
+                        <button type="button" style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left' }} onClick={() => onSelectPlayer(p.id)}>
+                          <PlayerAvatar player={p} teamColor="#64748B" secondaryColor="#334155" size={30} />
                           <PosPill pos={p.primaryPos} />
-                          <ValueRankBadge value={calcPlayerOverall(p)} />
                           <div>
-                            <div style={{ fontWeight: 800 }}>{p.name} ({p.age}歳)</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 800 }}>{p.name}</span>
+                              <StarBadge player={p} />
+                              <span className="section-sub">({p.age}歳)</span>
+                            </div>
                             <div className="tabular section-sub">年俸目安 {formatSalary(Math.max(800, Math.round(p.contract.salary * 0.7)))}</div>
                           </div>
                         </button>

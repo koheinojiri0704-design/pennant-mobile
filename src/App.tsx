@@ -239,6 +239,7 @@ export default function App() {
       {showDigestModal && gameState.lastDigest && (
         <WeeklyDigestModal
           digest={gameState.lastDigest}
+          state={gameState}
           onClose={() => setShowDigestModal(false)}
           onOpenGame={(gid) => setSelectedGameId(gid)}
           onOpenPlayer={(pid) => setSelectedPlayerId(pid)}

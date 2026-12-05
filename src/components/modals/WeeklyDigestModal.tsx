@@ -1,13 +1,20 @@
-import type { WeeklyDigest } from '../../types';
+import type { GameState, WeeklyDigest } from '../../types';
+import { StarBadge } from '../common/Badges';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 
 interface Props {
   digest: WeeklyDigest;
+  state: GameState;
   onClose: () => void;
   onOpenGame: (gameId: string) => void;
   onOpenPlayer: (playerId: string) => void;
 }
 
-export function WeeklyDigestModal({ digest, onClose, onOpenGame, onOpenPlayer }: Props) {
+export function WeeklyDigestModal({ digest, state, onClose, onOpenGame, onOpenPlayer }: Props) {
+  const userTeam = state.teams[state.userTeamId];
+  const batMvp = digest.topBatter ? state.players[digest.topBatter.playerId] : null;
+  const pitMvp = digest.topPitcher ? state.players[digest.topPitcher.playerId] : null;
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
@@ -127,9 +134,22 @@ export function WeeklyDigestModal({ digest, onClose, onOpenGame, onOpenPlayer }:
                       onOpenPlayer(digest.topBatter!.playerId);
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: '10px', color: '#D97706', fontWeight: 800 }}>週間打撃MVP</div>
-                      <div style={{ fontWeight: 800 }}>{digest.topBatter.name}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {batMvp && (
+                        <PlayerAvatar
+                          player={batMvp}
+                          teamColor={userTeam?.color}
+                          secondaryColor={userTeam?.secondaryColor}
+                          size={34}
+                        />
+                      )}
+                      <div>
+                        <div style={{ fontSize: '10px', color: '#D97706', fontWeight: 800 }}>週間打撃MVP</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          <span style={{ fontWeight: 800 }}>{digest.topBatter.name}</span>
+                          {batMvp && <StarBadge player={batMvp} />}
+                        </div>
+                      </div>
                     </div>
                     <div className="tabular" style={{ fontSize: '12px', fontWeight: 700 }}>
                       {digest.topBatter.summary}
@@ -146,9 +166,22 @@ export function WeeklyDigestModal({ digest, onClose, onOpenGame, onOpenPlayer }:
                       onOpenPlayer(digest.topPitcher!.playerId);
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: '10px', color: '#1D4ED8', fontWeight: 800 }}>週間投手MVP</div>
-                      <div style={{ fontWeight: 800 }}>{digest.topPitcher.name}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {pitMvp && (
+                        <PlayerAvatar
+                          player={pitMvp}
+                          teamColor={userTeam?.color}
+                          secondaryColor={userTeam?.secondaryColor}
+                          size={34}
+                        />
+                      )}
+                      <div>
+                        <div style={{ fontSize: '10px', color: '#1D4ED8', fontWeight: 800 }}>週間投手MVP</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          <span style={{ fontWeight: 800 }}>{digest.topPitcher.name}</span>
+                          {pitMvp && <StarBadge player={pitMvp} />}
+                        </div>
+                      </div>
                     </div>
                     <div className="tabular" style={{ fontSize: '12px', fontWeight: 700 }}>
                       {digest.topPitcher.summary}

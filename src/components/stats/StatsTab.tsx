@@ -9,7 +9,8 @@ import {
   formatSalary,
 } from '../../engine/ratings';
 import type { GameState, LeagueId, Player } from '../../types';
-import { ConditionBadge, PosPill, TeamBadge, ValueRankBadge } from '../common/Badges';
+import { ConditionBadge, PosPill, StarBadge, TeamBadge } from '../common/Badges';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 
 interface Props {
   state: GameState;
@@ -287,12 +288,19 @@ export function StatsTab({ state, onSelectPlayer, onOpenGame }: Props) {
                     style={{ width: '100%', textAlign: 'left', padding: '7px 9px' }}
                     onClick={() => onSelectPlayer(p.id)}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                      <span className="tabular" style={{ width: '16px', fontWeight: 900, color: idx === 0 ? '#D97706' : 'var(--text-muted)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span className="tabular" style={{ width: '14px', fontWeight: 900, color: idx === 0 ? '#D97706' : 'var(--text-muted)' }}>
                         {idx + 1}
                       </span>
+                      <PlayerAvatar
+                        player={p}
+                        teamColor={state.teams[p.teamId!]?.color}
+                        secondaryColor={state.teams[p.teamId!]?.secondaryColor}
+                        size={26}
+                      />
                       <TeamBadge team={state.teams[p.teamId!]} />
                       <span style={{ fontWeight: 800 }}>{p.name}</span>
+                      <StarBadge player={p} />
                     </div>
                     <span className="tabular" style={{ fontWeight: 900 }}>{cat.fmt(p)}</span>
                   </button>
@@ -396,15 +404,21 @@ export function StatsTab({ state, onSelectPlayer, onOpenGame }: Props) {
                 onClick={() => onSelectPlayer(p.id)}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <PlayerAvatar
+                    player={p}
+                    teamColor={state.teams[p.teamId!]?.color}
+                    secondaryColor={state.teams[p.teamId!]?.secondaryColor}
+                    size={32}
+                  />
                   <TeamBadge team={state.teams[p.teamId!]} />
                   <PosPill pos={p.primaryPos} />
-                  <ValueRankBadge value={calcPlayerOverall(p)} />
                   <div>
-                    <div style={{ fontWeight: 800 }}>
-                      {p.name} <span className="section-sub">({p.age}歳)</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 800 }}>{p.name}</span>
+                      <StarBadge player={p} />
                     </div>
                     <div className="tabular section-sub">
-                      {p.rosterStatus === 'ichigun' ? '1軍' : '2軍'} / {formatSalary(p.contract.salary)}
+                      {p.age}歳 / {p.rosterStatus === 'ichigun' ? '1軍' : '2軍'} / {formatSalary(p.contract.salary)}
                     </div>
                   </div>
                 </div>

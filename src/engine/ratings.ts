@@ -1,3 +1,4 @@
+import { TRAIT_CATALOG } from '../data/traits';
 import type {
   ConditionLevel,
   GameResult,
@@ -10,6 +11,28 @@ import type {
   TeamStanding,
 } from '../types';
 import { clamp } from './rng';
+
+export interface RankColorStyle {
+  bg: string;
+  fg: string;
+  border: string;
+  bar: string;
+}
+
+export const PAWAPURO_RANK_COLORS: Record<GradeRank, RankColorStyle> = {
+  S: { bg: '#FCE7F3', fg: '#9D174D', border: '#F472B6', bar: '#F472B6' }, // 薄ピンク
+  A: { bg: '#EC4899', fg: '#FFFFFF', border: '#DB2777', bar: '#EC4899' }, // ピンク
+  B: { bg: '#EF4444', fg: '#FFFFFF', border: '#DC2626', bar: '#EF4444' }, // 赤
+  C: { bg: '#F97316', fg: '#FFFFFF', border: '#EA580C', bar: '#F97316' }, // オレンジ
+  D: { bg: '#FACC15', fg: '#1E293B', border: '#EAB308', bar: '#EAB308' }, // 黄色
+  E: { bg: '#22C55E', fg: '#FFFFFF', border: '#16A34A', bar: '#22C55E' }, // 緑
+  F: { bg: '#3B82F6', fg: '#FFFFFF', border: '#2563EB', bar: '#3B82F6' }, // 青
+  G: { bg: '#94A3B8', fg: '#FFFFFF', border: '#64748B', bar: '#94A3B8' }, // 灰色
+};
+
+export function getRankStyle(rank: GradeRank): RankColorStyle {
+  return PAWAPURO_RANK_COLORS[rank];
+}
 
 export function ratingToRank(val: number): GradeRank {
   if (val >= 90) return 'S';
@@ -138,6 +161,45 @@ export function calcPitcherOverall(player: Player): number {
 
 export function calcPlayerOverall(player: Player): number {
   return player.primaryPos === 'P' ? calcPitcherOverall(player) : calcBatterOverall(player);
+}
+
+/**
+ * Pawapuro-style star power number (★60 ~ ★799) for instant visual player recognition.
+ */
+export function calcPlayerStar(player: Player): number {
+  const ovr = calcPlayerOverall(player);
+  let star = Math.pow(clamp(ovr, 18, 99), 1.35) * 1.22;
+
+  for (const sp of player.traits.specials) {
+    const info = TRAIT_CATALOG[sp];
+    if (info?.polarity === 'negative') star -= 10;
+    else star += 8;
+  }
+
+  if (player.primaryPos === 'P') {
+    const totalBreak = player.pitcher.pitches.reduce((s, p) => s + p.level, 0);
+    star += (totalBreak - 6) * 4;
+  } else {
+    star += (player.batter.trajectory - 2) * 8;
+  }
+
+  return clamp(Math.round(star), 60, 799);
+}
+
+export function getStarTierStyle(star: number): { bg: string; fg: string; border: string; starColor: string } {
+  if (star >= 480) {
+    return { bg: '#FCE7F3', fg: '#9D174D', border: '#F472B6', starColor: '#EC4899' };
+  }
+  if (star >= 380) {
+    return { bg: '#FEE2E2', fg: '#991B1B', border: '#FCA5A5', starColor: '#EF4444' };
+  }
+  if (star >= 290) {
+    return { bg: '#FEF3C7', fg: '#92400E', border: '#FCD34D', starColor: '#F59E0B' };
+  }
+  if (star >= 210) {
+    return { bg: '#DCFCE7', fg: '#166534', border: '#86EFAC', starColor: '#22C55E' };
+  }
+  return { bg: '#F1F5F9', fg: '#475569', border: '#CBD5E1', starColor: '#64748B' };
 }
 
 /**

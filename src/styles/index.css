@@ -350,7 +350,7 @@ button {
   background: #E2E8F0;
 }
 
-/* Pawapuro Rank Badges */
+/* Pawapuro Rank Badges (S薄ピンク Aピンク B赤 Cオレンジ D黄色 E緑 F青 G灰色) */
 .rank-badge {
   display: inline-flex;
   align-items: center;
@@ -363,36 +363,127 @@ button {
   line-height: 1;
   flex-shrink: 0;
   letter-spacing: -0.02em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 1px rgba(15, 23, 42, 0.12);
 }
 
-.rank-S { background: linear-gradient(135deg, #F59E0B, #D97706); color: #FFFFFF; text-shadow: 0 1px 1px rgba(0,0,0,0.3); }
+.rank-S { background: #FCE7F3; color: #9D174D; border: 1px solid #F472B6; }
 .rank-A { background: #EC4899; color: #FFFFFF; }
-.rank-B { background: #EA580C; color: #FFFFFF; }
-.rank-C { background: #FACC15; color: #1E293B; }
-.rank-D { background: #16A34A; color: #FFFFFF; }
-.rank-E { background: #0284C7; color: #FFFFFF; }
-.rank-F { background: #64748B; color: #FFFFFF; }
-.rank-G { background: #CBD5E1; color: #334155; }
+.rank-B { background: #EF4444; color: #FFFFFF; }
+.rank-C { background: #F97316; color: #FFFFFF; }
+.rank-D { background: #FACC15; color: #1E293B; }
+.rank-E { background: #22C55E; color: #FFFFFF; }
+.rank-F { background: #3B82F6; color: #FFFFFF; }
+.rank-G { background: #94A3B8; color: #FFFFFF; }
+
+.star-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.star-badge-lg {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  gap: 3px;
+}
+
+.mini-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.mini-rank-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.pawa-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.pawa-stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.pawa-plate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+.pawa-plate-blue {
+  background: linear-gradient(180deg, #DBEAFE 0%, #BFDBFE 100%);
+  color: #1E3A8A;
+  border: 1px solid #93C5FD;
+}
+
+.pawa-plate-red {
+  background: linear-gradient(180deg, #FEE2E2 0%, #FECACA 100%);
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+}
+
+.pawa-plate-neutral {
+  background: linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%);
+  color: #334155;
+  border: 1px solid #CBD5E1;
+}
 
 .trait-chip {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 1px rgba(15, 23, 42, 0.08);
 }
 
 .trait-pos {
-  background: #DBEAFE;
+  background: linear-gradient(180deg, #DBEAFE 0%, #BFDBFE 100%);
   color: #1E40AF;
-  border: 1px solid #BFDBFE;
+  border: 1px solid #93C5FD;
 }
 
 .trait-neg {
-  background: #FEE2E2;
+  background: linear-gradient(180deg, #FEE2E2 0%, #FECACA 100%);
   color: #B91C1C;
-  border: 1px solid #FECACA;
+  border: 1px solid #FCA5A5;
 }
 
 .team-code-badge {

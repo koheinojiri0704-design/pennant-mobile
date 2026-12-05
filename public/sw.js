@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pennant-mobile-v1';
+const CACHE_NAME = 'pennant-mobile-v2';
 const CORE_ASSETS = [
   './',
   './index.html',

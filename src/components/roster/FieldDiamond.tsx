@@ -1,4 +1,4 @@
-import { calcDefenseAtPos, posLabelJa, ratingToRank } from '../../engine/ratings';
+import { calcDefenseAtPos, getRankStyle, posLabelJa, ratingToRank } from '../../engine/ratings';
 import type { LineupSlot, Player, Position } from '../../types';
 
 interface Props {
@@ -58,7 +58,8 @@ export function FieldDiamond({ lineup, players, useDH, onSelectPlayer }: Props) 
           const coord = POS_COORDS[pos];
           const pl = byPos[pos];
           const def = pl ? calcDefenseAtPos(pl, pos) : null;
-          const rank = def ? ratingToRank(def.fielding) : '-';
+          const rank = def ? ratingToRank(def.fielding) : 'G';
+          const rStyle = getRankStyle(rank);
           const lowProf = def ? def.proficiency < 75 : false;
           const shortSurname = pl ? pl.name.split(' ')[0] : '未設定';
 
@@ -69,17 +70,17 @@ export function FieldDiamond({ lineup, players, useDH, onSelectPlayer }: Props) 
               onClick={() => pl && onSelectPlayer(pl.id)}
             >
               <rect
-                x={coord.x - 36}
+                x={coord.x - 38}
                 y={coord.y - 16}
-                width="72"
+                width="76"
                 height="30"
                 rx="7"
-                fill={lowProf ? 'rgba(254, 243, 199, 0.96)' : 'rgba(15, 29, 51, 0.88)'}
+                fill={lowProf ? 'rgba(254, 243, 199, 0.96)' : 'rgba(15, 29, 51, 0.90)'}
                 stroke={lowProf ? '#F59E0B' : 'rgba(255,255,255,0.35)'}
                 strokeWidth="1.2"
               />
               <text
-                x={coord.x - 28}
+                x={coord.x - 31}
                 y={coord.y + 3}
                 fill={lowProf ? '#92400E' : '#93C5FD'}
                 fontSize="10"
@@ -88,7 +89,7 @@ export function FieldDiamond({ lineup, players, useDH, onSelectPlayer }: Props) 
                 {posLabelJa(pos)}
               </text>
               <text
-                x={coord.x + 2}
+                x={coord.x - 1}
                 y={coord.y + 3}
                 fill={lowProf ? '#0F172A' : '#FFFFFF'}
                 fontSize="11"
@@ -97,16 +98,30 @@ export function FieldDiamond({ lineup, players, useDH, onSelectPlayer }: Props) 
               >
                 {shortSurname.slice(0, 4)}
               </text>
-              <text
-                x={coord.x + 28}
-                y={coord.y + 3}
-                fill={lowProf ? '#B45309' : '#FBBF24'}
-                fontSize="10"
-                fontWeight="900"
-                textAnchor="middle"
-              >
-                {rank}
-              </text>
+              {pl && (
+                <>
+                  <rect
+                    x={coord.x + 19}
+                    y={coord.y - 9}
+                    width="15"
+                    height="16"
+                    rx="3.5"
+                    fill={rStyle.bg}
+                    stroke={rank === 'S' ? rStyle.border : undefined}
+                    strokeWidth="0.8"
+                  />
+                  <text
+                    x={coord.x + 26.5}
+                    y={coord.y + 3}
+                    fill={rStyle.fg}
+                    fontSize="10"
+                    fontWeight="900"
+                    textAnchor="middle"
+                  >
+                    {rank}
+                  </text>
+                </>
+              )}
             </g>
           );
         })}

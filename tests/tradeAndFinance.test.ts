@@ -162,4 +162,26 @@ describe('Roster Rules, Injuries, Awakenings, Trades, Finance & Persistence', ()
     expect(cAfter).toEqual(cBefore);
     expect(pAfter).toEqual(pBefore);
   });
+
+  it('maps Pawapuro S-G ranks to exact requested colors and orders star ratings realistically', async () => {
+    const { calcPlayerStar, getRankStyle } = await import('../src/engine/ratings');
+    expect(getRankStyle('S').bg).toBe('#FCE7F3');
+    expect(getRankStyle('A').bg).toBe('#EC4899');
+    expect(getRankStyle('B').bg).toBe('#EF4444');
+    expect(getRankStyle('C').bg).toBe('#F97316');
+    expect(getRankStyle('D').bg).toBe('#FACC15');
+    expect(getRankStyle('E').bg).toBe('#22C55E');
+    expect(getRankStyle('F').bg).toBe('#3B82F6');
+    expect(getRankStyle('G').bg).toBe('#94A3B8');
+
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+    const stars = Object.values(state.players)
+      .filter((p) => p.teamId === 'tokyo_emp')
+      .map((p) => calcPlayerStar(p));
+    const maxStar = Math.max(...stars);
+    const minStar = Math.min(...stars);
+    expect(maxStar).toBeGreaterThan(360);
+    expect(minStar).toBeGreaterThanOrEqual(60);
+    expect(maxStar).toBeGreaterThan(minStar + 120);
+  });
 });

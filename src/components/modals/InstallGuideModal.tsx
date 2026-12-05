@@ -35,7 +35,7 @@ export function InstallGuideModal({ onClose }: Props) {
 
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-              <span className="rank-badge rank-E" style={{ width: '28px', height: '28px', borderRadius: '999px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '28px', height: '28px', borderRadius: '999px', background: '#1D4ED8', color: '#FFFFFF', fontWeight: 900, fontSize: '13px', flexShrink: 0 }}>
                 1
               </span>
               <div>
@@ -44,7 +44,7 @@ export function InstallGuideModal({ onClose }: Props) {
               </div>
             </div>
             <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-              <span className="rank-badge rank-E" style={{ width: '28px', height: '28px', borderRadius: '999px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '28px', height: '28px', borderRadius: '999px', background: '#1D4ED8', color: '#FFFFFF', fontWeight: 900, fontSize: '13px', flexShrink: 0 }}>
                 2
               </span>
               <div>
@@ -53,7 +53,7 @@ export function InstallGuideModal({ onClose }: Props) {
               </div>
             </div>
             <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-              <span className="rank-badge rank-D" style={{ width: '28px', height: '28px', borderRadius: '999px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '28px', height: '28px', borderRadius: '999px', background: '#16A34A', color: '#FFFFFF', fontWeight: 900, fontSize: '13px', flexShrink: 0 }}>
                 3
               </span>
               <div>

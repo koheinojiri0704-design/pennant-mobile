@@ -1,18 +1,20 @@
 import { TRAIT_CATALOG } from '../../data/traits';
 import {
-  calcPlayerOverall,
   conditionLabel,
   formatAvg,
   formatEra,
   formatInnings,
   formatOps,
   formatSalary,
+  getRankStyle,
   posLabelJa,
   ratingToRank,
   velocityToRank,
 } from '../../engine/ratings';
 import type { GameState, Player, SubGrade, TrainingFocus } from '../../types';
-import { PosPill, RankBadge, TeamBadge } from '../common/Badges';
+import { ConditionBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
+import { PitchCompass, TrajectoryArrow } from '../common/PawapuroCharts';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 
 interface Props {
   player: Player;
@@ -21,50 +23,54 @@ interface Props {
   onChangeTrainingFocus?: (playerId: string, focus: TrainingFocus) => void;
 }
 
-function getBarColor(val: number): string {
-  if (val >= 90) return '#D97706';
-  if (val >= 80) return '#EC4899';
-  if (val >= 70) return '#EA580C';
-  if (val >= 60) return '#EAB308';
-  if (val >= 50) return '#16A34A';
-  if (val >= 40) return '#0284C7';
-  return '#64748B';
-}
+function PawapuroRatingTile({
+  label,
+  value,
+  rankOverride,
+  displayText,
+}: {
+  label: string;
+  value: number;
+  rankOverride?: ReturnType<typeof ratingToRank>;
+  displayText?: string;
+}) {
+  const rank = rankOverride ?? ratingToRank(value);
+  const style = getRankStyle(rank);
+  const pct = rankOverride
+    ? Math.min(100, Math.max(8, ((value - 125) / 40) * 100))
+    : Math.min(100, Math.max(5, value));
 
-function RatingBarRow({ label, value, displayText }: { label: string; value: number; displayText?: string }) {
-  const rank = ratingToRank(value);
   return (
-    <div className="rating-row">
-      <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>{label}</span>
-      <RankBadge rank={rank} />
-      <div className="rating-bar-bg">
-        <div
-          className="rating-bar-fill"
-          style={{ width: `${Math.min(100, Math.max(5, value))}%`, backgroundColor: getBarColor(value) }}
-        />
+    <div className="pawa-stat-tile">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+        <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)' }}>{label}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+          <RankBadge rank={rank} />
+          <span className="tabular" style={{ fontWeight: 900, fontSize: '13px', minWidth: '22px', textAlign: 'right' }}>
+            {displayText ?? value}
+          </span>
+        </div>
       </div>
-      <span className="tabular" style={{ textAlign: 'right', fontWeight: 800 }}>
-        {displayText ?? value}
-      </span>
+      <div className="rating-bar-bg">
+        <div className="rating-bar-fill" style={{ width: `${pct}%`, backgroundColor: style.bar }} />
+      </div>
     </div>
   );
 }
 
-function SubGradeTile({ label, grade }: { label: string; grade: SubGrade }) {
+function SubGradePlate({ label, grade }: { label: string; grade: SubGrade }) {
+  const plateClass =
+    grade === 'A' || grade === 'B' || grade === 'C'
+      ? 'pawa-plate-blue'
+      : grade === 'F' || grade === 'G'
+        ? 'pawa-plate-red'
+        : 'pawa-plate-neutral';
   return (
     <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '5px 8px',
-        borderRadius: '7px',
-        background: 'var(--bg-subtle)',
-        border: '1px solid var(--border-color)',
-        fontSize: '11px',
-      }}
+      className={`pawa-plate ${plateClass}`}
+      style={{ justifyContent: 'space-between', width: '100%', padding: '5px 7px' }}
     >
-      <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>{label}</span>
+      <span style={{ fontSize: '11px', fontWeight: 800 }}>{label}</span>
       <RankBadge rank={grade} />
     </div>
   );
@@ -91,7 +97,6 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
   const team = player.teamId ? state.teams[player.teamId] : null;
   const isUserPlayer = player.teamId === state.userTeamId;
   const cond = conditionLabel(player.condition);
-  const ovr = calcPlayerOverall(player);
   const growthLabel =
     player.growthType === 'early'
       ? '早熟'
@@ -109,20 +114,30 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-            {team && <TeamBadge team={team} />}
-            <PosPill pos={player.primaryPos} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <PlayerAvatar
+              player={player}
+              teamColor={team?.color}
+              secondaryColor={team?.secondaryColor}
+              size={54}
+            />
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 900, fontSize: '16px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                {team && <TeamBadge team={team} />}
+                <PosPill pos={player.primaryPos} />
+                <StarBadge player={player} size="lg" />
+              </div>
+              <div style={{ fontWeight: 900, fontSize: '16px', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px' }}>
                 <span>{player.name}</span>
                 <span className="tabular" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                   #{player.uniformNumber}
                 </span>
               </div>
               <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                {player.age}歳 / プロ{player.proYears}年目 / {player.throws}投{player.bats === 'S' ? '両' : player.bats === 'L' ? '左' : '右'}打
+                {player.age}歳 / プロ{player.proYears}年目 / {player.throws}投
+                {player.bats === 'S' ? '両' : player.bats === 'L' ? '左' : '右'}打
                 {player.isForeign ? ' / 外国人' : ''}
-                {player.awakened ? ' / ★覚醒済' : ''}
+                {player.awakened ? ' / ★覚醒' : ''}
               </div>
             </div>
           </div>
@@ -136,23 +151,20 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
+              gridTemplateColumns: 'repeat(3, 1fr)',
               gap: '6px',
               background: 'var(--bg-subtle)',
-              padding: '9px',
+              padding: '8px 10px',
               borderRadius: '10px',
               border: '1px solid var(--border-color)',
               textAlign: 'center',
             }}
           >
             <div>
-              <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>総合力</div>
-              <div className="tabular" style={{ fontWeight: 900, fontSize: '15px' }}>{ovr}</div>
-            </div>
-            <div>
               <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>調子</div>
-              <div style={{ fontWeight: 800, fontSize: '13px', color: cond.color }}>
-                {cond.emoji} {cond.text}
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 800, fontSize: '12px', color: cond.color, marginTop: '2px' }}>
+                <ConditionBadge condition={player.condition} />
+                <span>{cond.text}</span>
               </div>
             </div>
             <div>
@@ -162,6 +174,7 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
                 style={{
                   fontWeight: 800,
                   fontSize: '13px',
+                  marginTop: '2px',
                   color: player.fatigue >= 65 ? '#DC2626' : 'var(--text-primary)',
                 }}
               >
@@ -170,7 +183,7 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
             </div>
             <div>
               <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>所属</div>
-              <div style={{ fontWeight: 800, fontSize: '12px' }}>
+              <div style={{ fontWeight: 800, fontSize: '12px', marginTop: '2px' }}>
                 {player.rosterStatus === 'ichigun'
                   ? '1軍'
                   : player.rosterStatus === 'nigun'
@@ -200,82 +213,70 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
             </div>
           )}
 
-          {/* Core Ratings */}
+          {/* Core Pawapuro Abilities */}
           <div className="card" style={{ padding: '10px 12px' }}>
             <div className="card-header" style={{ marginBottom: '8px' }}>
-              <h3 className="card-title">能力パラメータ</h3>
-              <span className="section-sub">成長タイプ: {growthLabel}</span>
+              <h3 className="card-title">選手能力</h3>
+              <span className="section-sub">成長: {growthLabel}</span>
             </div>
 
             {player.primaryPos === 'P' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                <div className="rating-row">
-                  <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>球速</span>
-                  <RankBadge rank={velocityToRank(player.pitcher.velocity)} />
-                  <div className="rating-bar-bg">
-                    <div
-                      className="rating-bar-fill"
-                      style={{
-                        width: `${Math.min(100, ((player.pitcher.velocity - 125) / 40) * 100)}%`,
-                        backgroundColor: '#DC2626',
-                      }}
-                    />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="pawa-stat-grid">
+                  <PawapuroRatingTile
+                    label="球速"
+                    value={player.pitcher.velocity}
+                    rankOverride={velocityToRank(player.pitcher.velocity)}
+                    displayText={`${player.pitcher.velocity}km`}
+                  />
+                  <PawapuroRatingTile label="コントロール" value={player.pitcher.control} />
+                  <PawapuroRatingTile label="スタミナ" value={player.pitcher.stamina} />
+                  <div className="pawa-stat-tile" style={{ justifyContent: 'center', alignItems: 'center' }}>
+                    <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)' }}>適性役割</span>
+                    <span style={{ fontWeight: 900, fontSize: '14px', color: 'var(--bg-navy)' }}>
+                      {player.pitcherRole === 'CL' ? '抑え' : player.pitcherRole === 'RP' ? '中継ぎ' : '先発'}
+                    </span>
                   </div>
-                  <span className="tabular" style={{ textAlign: 'right', fontWeight: 800 }}>
-                    {player.pitcher.velocity}km
-                  </span>
                 </div>
-                <RatingBarRow label="コントロール" value={player.pitcher.control} />
-                <RatingBarRow label="スタミナ" value={player.pitcher.stamina} />
 
-                <div style={{ marginTop: '6px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
-                    変化球・球種（{player.pitcherRole ?? 'SP'}）
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {player.pitcher.pitches.map((ptc, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          padding: '4px 9px',
-                          borderRadius: '7px',
-                          background: '#EFF6FF',
-                          border: '1px solid #BFDBFE',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          color: '#1E3A8A',
-                        }}
-                      >
-                        {ptc.name} <span className="tabular">Lv.{ptc.level}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <PitchCompass pitches={player.pitcher.pitches} throwsHand={player.throws} />
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', marginBottom: '2px' }}>
-                  <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>弾道</span>
-                  <span style={{ fontWeight: 900, color: '#D97706' }}>
-                    {'↗'.repeat(player.batter.trajectory)} ({player.batter.trajectory})
-                  </span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '5px 10px',
+                    borderRadius: '8px',
+                    background: 'var(--bg-subtle)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                >
+                  <span style={{ fontWeight: 800, fontSize: '12px', color: 'var(--text-secondary)' }}>弾道</span>
+                  <TrajectoryArrow trajectory={player.batter.trajectory} />
                 </div>
-                <RatingBarRow label="ミート" value={player.batter.contact} />
-                <RatingBarRow label="パワー" value={player.batter.power} />
-                <RatingBarRow label="走力" value={player.batter.speed} />
-                <RatingBarRow label="肩力" value={player.batter.arm} />
-                <RatingBarRow label="守備力" value={player.batter.fielding} />
-                <RatingBarRow label="捕球" value={player.batter.catching} />
-                <RatingBarRow label="選球眼" value={player.batter.eye} />
 
-                {Object.keys(player.subPositions).length > 0 && (
-                  <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                    守備適性：
-                    {Object.entries(player.subPositions)
-                      .map(([pos, prof]) => `${posLabelJa(pos as Player['primaryPos'])}(${prof}%)`)
-                      .join(' / ')}
+                <div className="pawa-stat-grid">
+                  <PawapuroRatingTile label="ミート" value={player.batter.contact} />
+                  <PawapuroRatingTile label="パワー" value={player.batter.power} />
+                  <PawapuroRatingTile label="走力" value={player.batter.speed} />
+                  <PawapuroRatingTile label="肩力" value={player.batter.arm} />
+                  <PawapuroRatingTile label="守備力" value={player.batter.fielding} />
+                  <PawapuroRatingTile label="捕球" value={player.batter.catching} />
+                  <PawapuroRatingTile label="選球眼" value={player.batter.eye} />
+                  <div className="pawa-stat-tile" style={{ justifyContent: 'center' }}>
+                    <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)' }}>サブポジ</span>
+                    <span style={{ fontSize: '11px', fontWeight: 800 }}>
+                      {Object.keys(player.subPositions).length > 0
+                        ? Object.entries(player.subPositions)
+                            .map(([pos, prof]) => `${posLabelJa(pos as Player['primaryPos'])}${prof}%`)
+                            .join(' ')
+                        : 'なし'}
+                    </span>
                   </div>
-                )}
+                </div>
               </div>
             )}
           </div>
@@ -286,19 +287,19 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
               <h3 className="card-title">特殊能力</h3>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '5px', marginBottom: '8px' }}>
-              <SubGradeTile label="チャンス" grade={player.traits.chance} />
-              <SubGradeTile label="対左" grade={player.traits.vsLeft} />
-              <SubGradeTile label="ケガ耐性" grade={player.traits.injuryRes} />
-              <SubGradeTile label="回復" grade={player.traits.recovery} />
+              <SubGradePlate label="チャンス" grade={player.traits.chance} />
+              <SubGradePlate label="対左" grade={player.traits.vsLeft} />
+              <SubGradePlate label="ケガ" grade={player.traits.injuryRes} />
+              <SubGradePlate label="回復" grade={player.traits.recovery} />
               {player.primaryPos === 'P' ? (
-                <SubGradeTile label="対ピンチ" grade={player.traits.pinch} />
+                <SubGradePlate label="対ピンチ" grade={player.traits.pinch} />
               ) : (
-                <SubGradeTile label="盗塁" grade={player.traits.steal} />
+                <SubGradePlate label="盗塁" grade={player.traits.steal} />
               )}
               {player.primaryPos === 'C' ? (
-                <SubGradeTile label="キャッチャー" grade={player.traits.catcherLead} />
+                <SubGradePlate label="捕手リード" grade={player.traits.catcherLead} />
               ) : (
-                <SubGradeTile label="精神" grade={player.traits.poise} />
+                <SubGradePlate label="精神" grade={player.traits.poise} />
               )}
             </div>
 
@@ -319,7 +320,7 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
                 })}
               </div>
             ) : (
-              <div className="section-sub">特殊能力（青特・赤特）なし</div>
+              <div className="section-sub">青特・赤特なし</div>
             )}
           </div>
 

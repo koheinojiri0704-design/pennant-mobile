@@ -7,6 +7,7 @@ import {
   formatEra,
   formatInnings,
   posLabelJa,
+  velocityToRank,
 } from '../../engine/ratings';
 import {
   assignBenchPlayerToLineupSlot,
@@ -19,7 +20,8 @@ import {
   updateUserStrategy,
 } from '../../engine/rosterActions';
 import type { GameState, Player, Position } from '../../types';
-import { ConditionBadge, InjuryPill, PosPill, ValueRankBadge } from '../common/Badges';
+import { ConditionBadge, InjuryPill, MiniRankStat, PosPill, StarBadge } from '../common/Badges';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 import { FieldDiamond } from './FieldDiamond';
 
 interface Props {
@@ -188,14 +190,14 @@ export function RosterTab({
 
                 return (
                   <div key={`slot_${idx}`} className={`player-row ${isSelected ? 'selected-row' : ''}`}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
-                      <span className="tabular" style={{ width: '16px', fontWeight: 900, fontSize: '13px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+                      <span className="tabular" style={{ width: '14px', fontWeight: 900, fontSize: '13px', flexShrink: 0 }}>
                         {idx + 1}
                       </span>
                       <select
                         aria-label={`${idx + 1}番守備位置`}
                         className="select-field"
-                        style={{ width: '54px', minHeight: '30px', padding: '2px 4px', fontSize: '11px', fontWeight: 800 }}
+                        style={{ width: '48px', minHeight: '30px', padding: '2px 3px', fontSize: '11px', fontWeight: 800, flexShrink: 0 }}
                         value={slot.position}
                         onChange={(e) => {
                           const pos = e.target.value as Position | 'DH';
@@ -210,22 +212,33 @@ export function RosterTab({
                       </select>
                       <button
                         type="button"
-                        style={{ textAlign: 'left', minWidth: 0, flex: 1 }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left', minWidth: 0, flex: 1 }}
                         onClick={() => onSelectPlayer(pl.id)}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <span style={{ fontWeight: 800, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {pl.name}
-                          </span>
-                          <ConditionBadge condition={pl.condition} />
-                        </div>
-                        <div className="tabular section-sub" style={{ display: 'flex', gap: '6px' }}>
-                          <span>{formatAvg(pl.seasonBatting.hits, pl.seasonBatting.ab)}</span>
-                          <span>{pl.seasonBatting.hr}本</span>
-                          <span>ミ{pl.batter.contact} パ{pl.batter.power}</span>
-                          {def.proficiency < 75 && slot.position !== 'DH' && (
-                            <span style={{ color: '#D97706', fontWeight: 800 }}>適正{def.proficiency}%</span>
-                          )}
+                        <PlayerAvatar
+                          player={pl}
+                          teamColor={userTeam.color}
+                          secondaryColor={userTeam.secondaryColor}
+                          size={32}
+                        />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 800, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {pl.name}
+                            </span>
+                            <StarBadge player={pl} />
+                            <ConditionBadge condition={pl.condition} />
+                          </div>
+                          <div className="tabular section-sub" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
+                            <span>{formatAvg(pl.seasonBatting.hits, pl.seasonBatting.ab)}</span>
+                            <span>{pl.seasonBatting.hr}本</span>
+                            <MiniRankStat label="ミ" value={pl.batter.contact} />
+                            <MiniRankStat label="パ" value={pl.batter.power} />
+                            <MiniRankStat label="走" value={pl.batter.speed} />
+                            {def.proficiency < 75 && slot.position !== 'DH' && (
+                              <span style={{ color: '#D97706', fontWeight: 800 }}>適{def.proficiency}%</span>
+                            )}
+                          </div>
                         </div>
                       </button>
                     </div>
@@ -262,17 +275,27 @@ export function RosterTab({
                 <div key={pl.id} className="player-row">
                   <button
                     type="button"
-                    style={{ display: 'flex', alignItems: 'center', gap: '8px', textAlign: 'left', flex: 1 }}
+                    style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left', flex: 1, minWidth: 0 }}
                     onClick={() => onSelectPlayer(pl.id)}
                   >
+                    <PlayerAvatar
+                      player={pl}
+                      teamColor={userTeam.color}
+                      secondaryColor={userTeam.secondaryColor}
+                      size={32}
+                    />
                     <PosPill pos={pl.primaryPos} />
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 800 }}>{pl.name}</span>
+                        <StarBadge player={pl} />
                         <ConditionBadge condition={pl.condition} />
                       </div>
-                      <div className="tabular section-sub">
-                        {formatAvg(pl.seasonBatting.hits, pl.seasonBatting.ab)} {pl.seasonBatting.hr}本 / ミ{pl.batter.contact} パ{pl.batter.power} 走{pl.batter.speed}
+                      <div className="tabular section-sub" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
+                        <span>{formatAvg(pl.seasonBatting.hits, pl.seasonBatting.ab)} {pl.seasonBatting.hr}本</span>
+                        <MiniRankStat label="ミ" value={pl.batter.contact} />
+                        <MiniRankStat label="パ" value={pl.batter.power} />
+                        <MiniRankStat label="走" value={pl.batter.speed} />
                       </div>
                     </div>
                   </button>
@@ -325,13 +348,20 @@ export function RosterTab({
                   <div key={pid} className={`player-row ${isSel ? 'selected-row' : ''}`}>
                     <button
                       type="button"
-                      style={{ display: 'flex', alignItems: 'center', gap: '8px', textAlign: 'left', flex: 1 }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left', flex: 1, minWidth: 0 }}
                       onClick={() => onSelectPlayer(p.id)}
                     >
-                      <span className="tabular" style={{ width: '16px', fontWeight: 900 }}>{idx + 1}</span>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <span className="tabular" style={{ width: '14px', fontWeight: 900, flexShrink: 0 }}>{idx + 1}</span>
+                      <PlayerAvatar
+                        player={p}
+                        teamColor={userTeam.color}
+                        secondaryColor={userTeam.secondaryColor}
+                        size={32}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 800 }}>{p.name}</span>
+                          <StarBadge player={p} />
                           {isNext && (
                             <span style={{ fontSize: '10px', fontWeight: 800, background: '#DBEAFE', color: '#1E40AF', padding: '1px 5px', borderRadius: '4px' }}>
                               次戦先発
@@ -339,8 +369,16 @@ export function RosterTab({
                           )}
                           <ConditionBadge condition={p.condition} />
                         </div>
-                        <div className="tabular section-sub">
-                          {p.pitcher.velocity}km 制{p.pitcher.control} ス{p.pitcher.stamina} / 防{formatEra(p.seasonPitching.er, p.seasonPitching.outs)} {p.seasonPitching.wins}勝{p.seasonPitching.losses}敗 / 疲労{p.fatigue}%
+                        <div className="tabular section-sub" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
+                          <MiniRankStat
+                            label="球"
+                            rankOverride={velocityToRank(p.pitcher.velocity)}
+                            displayText={`${p.pitcher.velocity}km`}
+                          />
+                          <MiniRankStat label="コ" value={p.pitcher.control} />
+                          <MiniRankStat label="ス" value={p.pitcher.stamina} />
+                          <span>防{formatEra(p.seasonPitching.er, p.seasonPitching.outs)}</span>
+                          <span>疲{p.fatigue}%</span>
                         </div>
                       </div>
                     </button>
@@ -384,15 +422,30 @@ export function RosterTab({
                   <div key={p.id} className="player-row">
                     <button
                       type="button"
-                      style={{ textAlign: 'left', flex: 1 }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left', flex: 1, minWidth: 0 }}
                       onClick={() => onSelectPlayer(p.id)}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <span style={{ fontWeight: 800 }}>{p.name}</span>
-                        <ConditionBadge condition={p.condition} />
-                      </div>
-                      <div className="tabular section-sub">
-                        {p.pitcher.velocity}km 制{p.pitcher.control} ス{p.pitcher.stamina} / 防{formatEra(p.seasonPitching.er, p.seasonPitching.outs)} {p.seasonPitching.holds}H {p.seasonPitching.saves}S / 疲労{p.fatigue}%
+                      <PlayerAvatar
+                        player={p}
+                        teamColor={userTeam.color}
+                        secondaryColor={userTeam.secondaryColor}
+                        size={32}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 800 }}>{p.name}</span>
+                          <StarBadge player={p} />
+                          <ConditionBadge condition={p.condition} />
+                        </div>
+                        <div className="tabular section-sub" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '2px' }}>
+                          <MiniRankStat
+                            label="球"
+                            rankOverride={velocityToRank(p.pitcher.velocity)}
+                            displayText={`${p.pitcher.velocity}km`}
+                          />
+                          <MiniRankStat label="コ" value={p.pitcher.control} />
+                          <span>防{formatEra(p.seasonPitching.er, p.seasonPitching.outs)} {p.seasonPitching.holds}H {p.seasonPitching.saves}S</span>
+                        </div>
                       </div>
                     </button>
                     <select
@@ -477,11 +530,17 @@ export function RosterTab({
                       style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left', flex: 1, minWidth: 0 }}
                       onClick={() => onSelectPlayer(p.id)}
                     >
+                      <PlayerAvatar
+                        player={p}
+                        teamColor={userTeam.color}
+                        secondaryColor={userTeam.secondaryColor}
+                        size={32}
+                      />
                       <PosPill pos={p.primaryPos} />
-                      <ValueRankBadge value={calcPlayerOverall(p)} />
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 800 }}>{p.name}</span>
+                          <StarBadge player={p} />
                           {p.isForeign && <span className="section-sub">(外)</span>}
                           <ConditionBadge condition={p.condition} />
                           <InjuryPill player={p} />
@@ -532,11 +591,17 @@ export function RosterTab({
                         style={{ display: 'flex', alignItems: 'center', gap: '7px', textAlign: 'left', flex: 1, minWidth: 0 }}
                         onClick={() => onSelectPlayer(p.id)}
                       >
+                        <PlayerAvatar
+                          player={p}
+                          teamColor={userTeam.color}
+                          secondaryColor={userTeam.secondaryColor}
+                          size={32}
+                        />
                         <PosPill pos={p.primaryPos} />
-                        <ValueRankBadge value={calcPlayerOverall(p)} />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 800 }}>{p.name}</span>
+                            <StarBadge player={p} />
                             <span className="section-sub">({p.age}歳)</span>
                             <ConditionBadge condition={p.condition} />
                             <InjuryPill player={p} />
