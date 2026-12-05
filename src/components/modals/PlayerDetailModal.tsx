@@ -186,7 +186,9 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
                     ? '2軍'
                     : player.rosterStatus === 'free_agent'
                       ? 'FA/自由'
-                      : '引退'}
+                      : player.rosterStatus === 'mlb'
+                        ? 'MLB移籍'
+                        : '引退'}
               </div>
             </div>
           </div>
@@ -342,11 +344,11 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
               </div>
             </div>
 
-            {/* 3. FA動向・残留見込み */}
+            {/* 3. FA・メジャー動向 */}
             <div className="memo-section-item">
               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                  FA動向・残留見込み
+                  FA・メジャー動向
                 </span>
                 <span
                   className="memo-tag"
@@ -354,10 +356,26 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
                 >
                   {fullMemo.faOutlook.tag}
                 </span>
+                {fullMemo.faOutlook.mlbTag && (
+                  <span
+                    className="memo-tag"
+                    style={{
+                      backgroundColor: fullMemo.faOutlook.mlbTagBg ?? '#EEF2FF',
+                      color: fullMemo.faOutlook.mlbTagColor ?? '#3730A3',
+                    }}
+                  >
+                    {fullMemo.faOutlook.mlbTag}
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: '11.5px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
                 {fullMemo.faOutlook.memo}
               </div>
+              {fullMemo.faOutlook.mlbMemo && (
+                <div style={{ fontSize: '11px', fontWeight: 700, color: '#3730A3', lineHeight: 1.45 }}>
+                  🌎 {fullMemo.faOutlook.mlbMemo}
+                </div>
+              )}
             </div>
 
             {facilityLv < 5 && (

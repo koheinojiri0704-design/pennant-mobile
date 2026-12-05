@@ -932,4 +932,93 @@ button {
   flex-shrink: 0;
 }
 
+/* Club Finance Report & Offseason Budget Guide */
+.finance-health-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pl-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.pl-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border-strong);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.budget-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.budget-pill-ok {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+  border-radius: 7px;
+  padding: 6px 5px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.budget-pill-warn {
+  background: #FFFBEB;
+  color: #B45309;
+  border: 1px solid #FCD34D;
+  border-radius: 7px;
+  padding: 6px 5px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.budget-pill-tight {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+  border-radius: 7px;
+  padding: 6px 5px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.mlb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #EEF2FF;
+  color: #3730A3;
+  border: 1px solid #C7D2FE;
+  white-space: nowrap;
+}
+
+
 

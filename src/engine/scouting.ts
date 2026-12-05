@@ -1,5 +1,5 @@
 import type { GameState, GrowthType, Player, Team } from '../types';
-import { calcPlayerOverall, calcPlayerStar } from './ratings';
+import { calcPlayerOverall, calcPlayerStar, formatFunds } from './ratings';
 import { clamp } from './rng';
 
 export interface CoachGrowthReport {
@@ -11,6 +11,13 @@ export interface CoachGrowthReport {
   phaseHint?: string;
 }
 
+export interface MlbAmbitionProfile {
+  hasMlbDream: boolean;
+  ambitionScore: number;
+  estimatedPostingFee: number; // 万円
+  label: string;
+}
+
 export interface FaOutlookReport {
   riskLevel: 'high' | 'medium' | 'low' | 'none';
   tag: string;
@@ -20,6 +27,11 @@ export interface FaOutlookReport {
   yearsToFa: number;
   declareProb: number;
   leaveProb: number;
+  mlbTag?: string;
+  mlbTagBg?: string;
+  mlbTagColor?: string;
+  mlbMemo?: string;
+  estimatedPostingFee?: number;
 }
 
 export interface PlayerFullMemoReport {
@@ -282,6 +294,45 @@ function getTeamRegularWinPct(state: GameState, teamId: string | null): number {
   return wins + losses >= 25 ? wins / (wins + losses) : 0.5;
 }
 
+export function estimatePostingFee(player: Player): number {
+  const ovr = calcPlayerOverall(player);
+  const baseM = ovr >= 84 ? 120 : ovr >= 80 ? 85 : ovr >= 76 ? 55 : ovr >= 72 ? 32 : 16;
+  const ageMult =
+    player.age <= 25 ? 1.25 : player.age <= 27 ? 1.15 : player.age <= 29 ? 1.0 : 0.72;
+  const contractM = baseM * ageMult;
+  // NPB-MLB tiered release fee: 20% of first $25M, 17.5% of next $25M, 15% above $50M
+  const feeUsdM =
+    Math.min(contractM, 25) * 0.2 +
+    Math.max(0, Math.min(contractM - 25, 25)) * 0.175 +
+    Math.max(0, contractM - 50) * 0.15;
+  // Convert $1M @ 150 JPY/USD = 15,000 万円
+  return Math.max(25000, Math.round((feeUsdM * 15000) / 500) * 500);
+}
+
+export function computePlayerMlbAmbition(player: Player): MlbAmbitionProfile {
+  const ovr = calcPlayerOverall(player);
+  const fee = estimatePostingFee(player);
+  if (player.isForeign || player.age >= 35 || ovr < 68) {
+    return {
+      hasMlbDream: false,
+      ambitionScore: 0,
+      estimatedPostingFee: fee,
+      label: 'NPB専念志向',
+    };
+  }
+  const base = hashStr(`${player.id}_mlb_dream`) % 100;
+  const ovrBoost = ovr >= 80 ? 38 : ovr >= 74 ? 24 : ovr >= 70 ? 12 : -20;
+  const ageBoost = player.age <= 27 ? 10 : 0;
+  const score = clamp(base + ovrBoost + ageBoost, 0, 100);
+  const hasMlbDream = !player.isForeign && player.age <= 34 && ovr >= 70 && score >= 62;
+  return {
+    hasMlbDream,
+    ambitionScore: score,
+    estimatedPostingFee: fee,
+    label: hasMlbDream ? 'MLB挑戦志向あり' : 'NPB専念志向',
+  };
+}
+
 export function computePlayerFaOutlook(player: Player, state: GameState): FaOutlookReport {
   const yearsToFa = Math.max(0, 8 - player.serviceYears);
   if (player.isForeign) {
@@ -298,6 +349,35 @@ export function computePlayerFaOutlook(player: Player, state: GameState): FaOutl
   }
 
   const ovr = calcPlayerOverall(player);
+  const amb = computePlayerMlbAmbition(player);
+  const mlbFields: Partial<FaOutlookReport> =
+    amb.hasMlbDream && ovr >= 71
+      ? player.serviceYears >= 8
+        ? {
+            mlbTag: '海外FA（MLB）リスク',
+            mlbTagBg: '#FEE2E2',
+            mlbTagColor: '#B91C1C',
+            mlbMemo:
+              'メジャー挑戦志向が強く、海外FA権を行使して譲渡金なしでMLBへ流出する恐れがある。',
+            estimatedPostingFee: amb.estimatedPostingFee,
+          }
+        : player.serviceYears >= 4
+          ? {
+              mlbTag: 'ポスティング直訴の可能性',
+              mlbTagBg: '#EEF2FF',
+              mlbTagColor: '#3730A3',
+              mlbMemo: `MLB志向が強くオフにポスティングを直訴する可能性あり（容認時の想定譲渡金 ${formatFunds(amb.estimatedPostingFee)}）。`,
+              estimatedPostingFee: amb.estimatedPostingFee,
+            }
+          : {
+              mlbTag: '将来のMLB志向',
+              mlbTagBg: '#EEF2FF',
+              mlbTagColor: '#3730A3',
+              mlbMemo: `将来のメジャー挑戦を目標に掲げており、実力が伸びればポスティング希望の可能性がある（現想定譲渡金 ${formatFunds(amb.estimatedPostingFee)}）。`,
+              estimatedPostingFee: amb.estimatedPostingFee,
+            }
+      : {};
+
   if (player.contract.isMultiYear && player.contract.yearsLeft > 1) {
     return {
       riskLevel: 'low',
@@ -308,6 +388,7 @@ export function computePlayerFaOutlook(player: Player, state: GameState): FaOutl
       yearsToFa,
       declareProb: 0,
       leaveProb: 0.25,
+      ...mlbFields,
     };
   }
 
@@ -367,6 +448,7 @@ export function computePlayerFaOutlook(player: Player, state: GameState): FaOutl
       yearsToFa,
       declareProb,
       leaveProb,
+      ...mlbFields,
     };
   }
 
@@ -380,6 +462,7 @@ export function computePlayerFaOutlook(player: Player, state: GameState): FaOutl
       yearsToFa,
       declareProb,
       leaveProb,
+      ...mlbFields,
     };
   }
 
@@ -392,6 +475,7 @@ export function computePlayerFaOutlook(player: Player, state: GameState): FaOutl
     yearsToFa,
     declareProb,
     leaveProb,
+    ...mlbFields,
   };
 }
 

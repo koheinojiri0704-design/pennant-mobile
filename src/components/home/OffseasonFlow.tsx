@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getDraftSigningBonus } from '../../engine/finance';
 import {
   advanceDraftToNextUserTurn,
   autoAcceptAllFairContracts,
@@ -7,12 +8,16 @@ import {
   finishOffseasonAndStartNextSeason,
   finishUserDrafting,
   getEligibleActiveDraftPlayers,
+  getUserPostingEligiblePlayers,
+  initiateUserPosting,
   proceedFromAwardsToCuts,
   releaseUserPlayer,
   resolvePendingFaCompensation,
   resolveRemainingCpuFreeAgentsAndAdvance,
   respondToContractOffer,
+  respondToPostingRequest,
   signForeignCandidate,
+  signMlbReturnee,
   startActiveDraftPhase,
   startDraftPhase,
   startFreeAgencyPhase,
@@ -20,6 +25,7 @@ import {
   submitUserDraftPick,
 } from '../../engine/offseason';
 import { calcPlayerOverall, formatFunds, formatSalary } from '../../engine/ratings';
+import { estimatePostingFee } from '../../engine/scouting';
 import type { GameState } from '../../types';
 import { AgeBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
 import { PositionNeedStrip } from '../roster/PositionNeedStrip';
@@ -38,7 +44,7 @@ const STEP_LABELS: Record<string, string> = {
   draft: '3. ドラフト会議',
   contracts: '4. 契約更改',
   active_draft: '5. 現役ドラフト',
-  free_agency: '6. FA交渉・人的補償',
+  free_agency: '6. FA・ポスティング／MLB移籍',
   foreign_pickup: '7. 新外国人獲得・来季始動',
 };
 
@@ -53,6 +59,7 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
   const [faBidSal, setFaBidSal] = useState<Record<string, number>>({});
   const [faBidYrs, setFaBidYrs] = useState<Record<string, number>>({});
   const [protectedSet, setProtectedSet] = useState<string[] | null>(null);
+  const [showProactivePosting, setShowProactivePosting] = useState<boolean>(false);
 
   if (!os) return null;
 
@@ -138,14 +145,51 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
             <div className="card-header">
               <h3 className="card-title">{userTeam.shortName} 年間収支決算</h3>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', fontSize: '12px' }}>
-              <div>チケット収入：<strong className="tabular">{formatFunds(userTeam.seasonFinance.ticketRevenue)}</strong></div>
-              <div>グッズ・スポンサー：<strong className="tabular">{formatFunds(userTeam.seasonFinance.merchRevenue + userTeam.seasonFinance.sponsorRevenue)}</strong></div>
-              <div>賞金収入：<strong className="tabular">{formatFunds(userTeam.seasonFinance.prizeRevenue)}</strong></div>
-              <div>観客動員：<strong className="tabular">{userTeam.seasonFinance.totalAttendance.toLocaleString()}人</strong></div>
-              <div style={{ color: '#DC2626' }}>年俸総額：<strong className="tabular">{formatFunds(userTeam.seasonFinance.payrollExpense)}</strong></div>
-              <div style={{ color: '#DC2626' }}>設備維持・投資：<strong className="tabular">{formatFunds(userTeam.seasonFinance.facilityMaintenance + userTeam.seasonFinance.upgradeExpense)}</strong></div>
-            </div>
+            {(() => {
+              const sf = userTeam.seasonFinance;
+              const rev =
+                sf.ticketRevenue +
+                sf.merchRevenue +
+                sf.sponsorRevenue +
+                sf.prizeRevenue +
+                (sf.postingRevenue ?? 0);
+              const exp =
+                sf.payrollExpense +
+                sf.facilityMaintenance +
+                sf.upgradeExpense +
+                sf.signingExpense +
+                (sf.draftBonusExpense ?? 0);
+              const net = rev - exp;
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                    <div>チケット収入：<strong className="tabular">{formatFunds(sf.ticketRevenue)}</strong></div>
+                    <div>グッズ・スポンサー：<strong className="tabular">{formatFunds(sf.merchRevenue + sf.sponsorRevenue)}</strong></div>
+                    <div>賞金収入：<strong className="tabular">{formatFunds(sf.prizeRevenue)}</strong></div>
+                    <div>観客動員：<strong className="tabular">{sf.totalAttendance.toLocaleString()}人</strong></div>
+                    <div style={{ color: '#DC2626' }}>年俸総額：<strong className="tabular">{formatFunds(sf.payrollExpense)}</strong></div>
+                    <div style={{ color: '#DC2626' }}>設備維持・投資：<strong className="tabular">{formatFunds(sf.facilityMaintenance + sf.upgradeExpense)}</strong></div>
+                    <div style={{ color: '#DC2626' }}>補強・契約金：<strong className="tabular">{formatFunds(sf.signingExpense + (sf.draftBonusExpense ?? 0))}</strong></div>
+                    {(sf.postingRevenue ?? 0) > 0 && (
+                      <div style={{ color: '#3730A3' }}>譲渡金収入：<strong className="tabular">+{formatFunds(sf.postingRevenue ?? 0)}</strong></div>
+                    )}
+                  </div>
+                  <div
+                    className="pl-total-row"
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: '7px',
+                      borderTop: 'none',
+                      background: net >= 0 ? '#ECFDF5' : '#FEF2F2',
+                      color: net >= 0 ? '#047857' : '#B91C1C',
+                    }}
+                  >
+                    <span>年間純損益（収入 {formatFunds(rev)} − 支出 {formatFunds(exp)}）</span>
+                    <span className="tabular">{net >= 0 ? '+' : ''}{formatFunds(net)}</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <button
@@ -231,7 +275,9 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
             <div className="card">
               <div className="card-header">
                 <h3 className="card-title">ドラフト1巡目・入札指名</h3>
-                <span className="section-sub">競合時は抽選！</span>
+                <span className="tabular section-sub">
+                  契約金 {formatFunds(getDraftSigningBonus(1))}・競合時は抽選
+                </span>
               </div>
               <div style={{ marginBottom: '8px' }}>
                 <PositionNeedStrip state={state} />
@@ -319,7 +365,9 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
             <div className="card">
               <div className="card-header">
                 <h3 className="card-title">第{os.draft.round}巡目 {userTeam.shortName}の指名番</h3>
-                <span className="section-sub">枠 {userRoster.length}/70</span>
+                <span className="tabular section-sub">
+                  契約金 {formatFunds(getDraftSigningBonus(os.draft.round))} ・ 枠 {userRoster.length}/70
+                </span>
               </div>
               <div style={{ marginBottom: '8px' }}>
                 <PositionNeedStrip state={state} />
@@ -789,6 +837,228 @@ export function OffseasonFlow({ state, mutateGame, onSelectPlayer, notify }: Pro
             </div>
           ) : (
             <>
+              {/* MLB Posting & Overseas FA Card */}
+              {(() => {
+                const postReqs = os.postingRequests ?? [];
+                const eligiblePosters = getUserPostingEligiblePlayers(state);
+                const pendingUserReqs = postReqs.filter(
+                  (r) => r.originTeamId === state.userTeamId && r.status === 'pending',
+                );
+                const otherMoves = postReqs.filter((r) => r.status !== 'pending');
+                return (
+                  <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div className="card-header" style={{ marginBottom: 0 }}>
+                      <h3 className="card-title">🌎 ポスティング・海外FA移籍</h3>
+                      {eligiblePosters.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                          onClick={() => setShowProactivePosting((v) => !v)}
+                        >
+                          {showProactivePosting ? '閉じる' : `容認対象 (${eligiblePosters.length})`}
+                        </button>
+                      )}
+                    </div>
+
+                    {pendingUserReqs.length === 0 && otherMoves.length === 0 && !showProactivePosting && (
+                      <div className="section-sub">
+                        今オフのポスティング申請・海外FAでのMLB挑戦はまだありません。
+                      </div>
+                    )}
+
+                    {pendingUserReqs.map((req) => {
+                      const pl = state.players[req.playerId];
+                      return (
+                        <div
+                          key={req.playerId}
+                          className="player-row"
+                          style={{ flexDirection: 'column', alignItems: 'stretch', gap: '6px', background: '#EEF2FF', borderColor: '#C7D2FE' }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                            <button
+                              type="button"
+                              style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left', flex: 1, minWidth: 0 }}
+                              onClick={() => onSelectPlayer(req.playerId)}
+                            >
+                              {pl && (
+                                <PlayerAvatar player={pl} teamColor={userTeam.color} secondaryColor={userTeam.secondaryColor} size={28} />
+                              )}
+                              <PosPill pos={req.pos} />
+                              <strong style={{ fontSize: '13px' }}>{req.playerName}</strong>
+                              <AgeBadge age={req.age} />
+                            </button>
+                            <span className="mlb-chip tabular">譲渡金見込 {formatFunds(req.estimatedFee)}</span>
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#1E3A8A' }}>
+                            {req.message}（{req.mlbClubName}・{req.mlbContractLabel}）
+                          </div>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <button
+                              type="button"
+                              className="btn-primary btn-sm"
+                              style={{ flex: 1, minHeight: '34px' }}
+                              onClick={() => {
+                                let msg = '';
+                                mutateGame((draft) => {
+                                  msg = respondToPostingRequest(draft, req.playerId, true).message;
+                                });
+                                if (msg) notify(msg);
+                              }}
+                            >
+                              容認する (+{formatFunds(req.estimatedFee)})
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary btn-sm"
+                              style={{ flex: 1, minHeight: '34px' }}
+                              onClick={() => {
+                                let msg = '';
+                                mutateGame((draft) => {
+                                  msg = respondToPostingRequest(draft, req.playerId, false).message;
+                                });
+                                if (msg) notify(msg);
+                              }}
+                            >
+                              見送る（残留）
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {showProactivePosting && eligiblePosters.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '8px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #CBD5E1' }}>
+                        <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#3730A3' }}>
+                          自球団からポスティングを容認してMLBへ送り出す（在籍4年以上・32歳以下・OVR70+）
+                        </div>
+                        {eligiblePosters.map((p) => {
+                          const estFee = estimatePostingFee(p);
+                          return (
+                            <div key={p.id} className="player-row" style={{ padding: '6px 8px' }}>
+                              <button
+                                type="button"
+                                style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left', flex: 1, minWidth: 0 }}
+                                onClick={() => onSelectPlayer(p.id)}
+                              >
+                                <PlayerAvatar player={p} teamColor={userTeam.color} secondaryColor={userTeam.secondaryColor} size={26} />
+                                <PosPill pos={p.primaryPos} />
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                                    <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
+                                    <StarBadge player={p} />
+                                    <AgeBadge age={p.age} />
+                                  </div>
+                                  <div className="tabular section-sub">想定譲渡金 +{formatFunds(estFee)}</div>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-primary btn-sm"
+                                style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: '30px', fontSize: '11px' }}
+                                onClick={() => {
+                                  let msg = '';
+                                  mutateGame((draft) => {
+                                    msg = initiateUserPosting(draft, p.id).message;
+                                  });
+                                  if (msg) notify(msg);
+                                }}
+                              >
+                                ポスティング容認
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {otherMoves.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                        {otherMoves.map((m) => (
+                          <button
+                            key={m.playerId}
+                            type="button"
+                            className="player-row"
+                            style={{ width: '100%', textAlign: 'left', padding: '6px 8px' }}
+                            onClick={() => onSelectPlayer(m.playerId)}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                                <TeamBadge team={state.teams[m.originTeamId]} />
+                                <PosPill pos={m.pos} />
+                                <strong style={{ fontSize: '12px' }}>{m.playerName}</strong>
+                                <AgeBadge age={m.age} />
+                              </div>
+                              <div className="section-sub" style={{ marginTop: '2px' }}>{m.message}</div>
+                            </div>
+                            <span className="mlb-chip" style={{ flexShrink: 0 }}>
+                              {m.status === 'approved_mlb' ? 'MLB決' : m.status === 'rejected' ? '残留' : '破談'}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* MLB Returnees */}
+              {(os.mlbReturnees ?? []).length > 0 && (
+                <div className="card">
+                  <div className="card-header">
+                    <h3 className="card-title">🇯🇵 メジャー帰国選手（NPB復帰交渉）</h3>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {(os.mlbReturnees ?? []).map((ret) => {
+                      const pl = state.players[ret.playerId];
+                      if (!pl) return null;
+                      return (
+                        <div key={ret.playerId} className="player-row">
+                          <button
+                            type="button"
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left', flex: 1, minWidth: 0 }}
+                            onClick={() => onSelectPlayer(pl.id)}
+                          >
+                            <PlayerAvatar player={pl} teamColor="#1E3A8A" secondaryColor="#334155" size={28} />
+                            <PosPill pos={pl.primaryPos} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                                <strong style={{ fontSize: '12.5px' }}>{pl.name}</strong>
+                                <StarBadge player={pl} />
+                                <AgeBadge age={pl.age} />
+                              </div>
+                              <div className="tabular section-sub">
+                                元{ret.prevMlbClub} / 希望年俸 {formatSalary(ret.askingSalary)}
+                              </div>
+                            </div>
+                          </button>
+                          {ret.signedTeamId ? (
+                            <span style={{ fontSize: '11px', fontWeight: 800, color: '#16A34A', whiteSpace: 'nowrap' }}>
+                              {state.teams[ret.signedTeamId]?.shortName}契約
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-primary btn-sm"
+                              style={{ minHeight: '32px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                              onClick={() => {
+                                let msg = '';
+                                mutateGame((draft) => {
+                                  msg = signMlbReturnee(draft, pl.id).message;
+                                });
+                                if (msg) notify(msg);
+                              }}
+                            >
+                              獲得する
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="card">
                 <div className="card-header">
                   <h3 className="card-title">FA宣言選手リスト（{os.faListings.length}名）</h3>

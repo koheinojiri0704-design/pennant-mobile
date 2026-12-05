@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
+  analyzeTeamFinance,
   FACILITY_DESCRIPTIONS,
-  FACILITY_MAINTENANCE_PER_LV,
   FACILITY_UPGRADE_COSTS,
 } from '../../engine/finance';
 import { signForeignCandidate } from '../../engine/offseason';
@@ -12,7 +12,7 @@ import {
 } from '../../engine/rosterActions';
 import { TRADE_DEADLINE_DAY } from '../../engine/seasonController';
 import { evaluateTradeProposal, executeTrade } from '../../engine/trade';
-import type { GameState, TeamFacilities } from '../../types';
+import type { GameState, Player, TeamFacilities } from '../../types';
 import { AgeBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
 import { PendingTradeOfferCard } from '../common/PendingTradeOfferCard';
 import { PlayerAvatar } from '../common/PlayerAvatar';
@@ -39,19 +39,13 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
   const [cashFromUser, setCashFromUser] = useState<number>(0);
 
   const teamPlayers = Object.values(state.players)
-    .filter((p) => p.teamId === userTeam.id && p.rosterStatus !== 'retired')
+    .filter((p) => p.teamId === userTeam.id && p.rosterStatus !== 'retired' && p.rosterStatus !== 'mlb')
     .sort((a, b) => calcPlayerOverall(b) - calcPlayerOverall(a));
   const partnerPlayers = Object.values(state.players)
-    .filter((p) => p.teamId === partnerId && p.rosterStatus !== 'retired')
+    .filter((p) => p.teamId === partnerId && p.rosterStatus !== 'retired' && p.rosterStatus !== 'mlb')
     .sort((a, b) => calcPlayerOverall(b) - calcPlayerOverall(a));
 
-  const payrollTotal = teamPlayers.reduce((sum, p) => sum + p.contract.salary, 0);
-  const maintenanceAnnual =
-    (userTeam.facilities.scout +
-      userTeam.facilities.training +
-      userTeam.facilities.medical +
-      userTeam.facilities.marketing) *
-    FACILITY_MAINTENANCE_PER_LV;
+  const finance = analyzeTeamFinance(state, userTeam.id);
 
   const isPastDeadline = state.phase === 'regular' && state.seasonDay > TRADE_DEADLINE_DAY;
   const partnerTeam = state.teams[partnerId];
@@ -69,6 +63,10 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
     .filter((p) => p.rosterStatus === 'free_agent')
     .sort((a, b) => calcPlayerOverall(b) - calcPlayerOverall(a));
 
+  const mlbPlayers = Object.values(state.players)
+    .filter((p) => p.rosterStatus === 'mlb')
+    .sort((a, b) => calcPlayerOverall(b) - calcPlayerOverall(a));
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div className="seg-tabs">
@@ -79,49 +77,373 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
         <button type="button" className={`seg-tab ${sub === 'history' ? 'active' : ''}`} onClick={() => setSub('history')}>球団史</button>
       </div>
 
-      {/* 1. FINANCE */}
+      {/* 1. DETAILED FINANCE & OFFSEASON BUDGET */}
       {sub === 'finance' && (
         <>
+          {/* Card 1: Financial Health Hero */}
           <div className="card" style={{ background: 'linear-gradient(135deg, #0F1D33 0%, #1E293B 100%)', color: '#FFFFFF' }}>
-            <div style={{ fontSize: '11px', color: '#CBD5E1' }}>現在の球団資金</div>
-            <div className="tabular" style={{ fontSize: '24px', fontWeight: 900, marginTop: '2px' }}>
-              {formatFunds(userTeam.funds)}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+              <div>
+                <div style={{ fontSize: '11px', color: '#CBD5E1' }}>現在の球団資金</div>
+                <div className="tabular" style={{ fontSize: '24px', fontWeight: 900, marginTop: '1px' }}>
+                  {formatFunds(finance.currentFunds)}
+                </div>
+              </div>
+              <span
+                className="finance-health-badge"
+                style={{ backgroundColor: finance.healthBg, color: finance.healthColor }}
+              >
+                経営健全度 {finance.healthGrade}・{finance.healthLabel}
+              </span>
             </div>
-            <div className="tabular" style={{ fontSize: '12px', color: '#93C5FD', marginTop: '6px' }}>
-              支配下 {teamPlayers.length}/70名 ・ 推定年俸総額 {formatFunds(payrollTotal)} ・ 設備維持費 {formatFunds(maintenanceAnnual)}/年
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '6px',
+                marginTop: '10px',
+                paddingTop: '8px',
+                borderTop: '1px solid rgba(255,255,255,0.12)',
+                textAlign: 'center',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '10px', color: '#CBD5E1' }}>決算後見込資金</div>
+                <div
+                  className="tabular"
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: 900,
+                    color: finance.projectedYearEndFunds < 10000 ? '#FCA5A5' : '#93C5FD',
+                  }}
+                >
+                  {formatFunds(finance.projectedYearEndFunds)}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '10px', color: '#CBD5E1' }}>今季見込純損益</div>
+                <div
+                  className="tabular"
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: 900,
+                    color: finance.projectedNetProfit >= 0 ? '#86EFAC' : '#FCA5A5',
+                  }}
+                >
+                  {finance.projectedNetProfit >= 0 ? '+' : ''}
+                  {formatFunds(finance.projectedNetProfit)}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '10px', color: '#CBD5E1' }}>12球団比較</div>
+                <div className="tabular" style={{ fontSize: '12px', fontWeight: 800, color: '#FDE68A' }}>
+                  資金{finance.fundsRank}位 / 年俸{finance.payrollRank}位
+                </div>
+              </div>
+            </div>
+
+            <div style={{ fontSize: '11.5px', color: '#E2E8F0', marginTop: '8px', lineHeight: 1.45 }}>
+              💡 {finance.advice}
             </div>
           </div>
 
+          {/* Card 2: Full-Season Projected P&L */}
           <div className="card">
             <div className="card-header">
-              <h3 className="card-title">{state.year}年 シーズン収支経過</h3>
+              <h3 className="card-title">{state.year}年 通年収支見込み（P&L）</h3>
+              <span className="section-sub">主催 {finance.homePlayed}/{finance.homeScheduled}試合</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '13px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>主催試合観客動員（{userTeam.seasonFinance.homeGamesPlayed}試合）</span>
-                <strong className="tabular">{userTeam.seasonFinance.totalAttendance.toLocaleString()}人</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>入場料・球場収益</span>
-                <strong className="tabular" style={{ color: '#16A34A' }}>
-                  +{formatFunds(userTeam.seasonFinance.ticketRevenue)}
+
+            <div style={{ fontSize: '11px', fontWeight: 900, color: '#047857', marginBottom: '2px' }}>
+              【収入見込み】 1試合平均動員 {finance.avgAttendancePerGame.toLocaleString()}人
+            </div>
+            <div className="pl-row">
+              <span>入場料（実績 {formatFunds(finance.ticketToDate)}＋残{finance.homeRemaining}戦見込）</span>
+              <strong className="tabular" style={{ color: '#16A34A', whiteSpace: 'nowrap' }}>
+                +{formatFunds(finance.projectedTicketTotal)}
+              </strong>
+            </div>
+            <div className="pl-row">
+              <span>グッズ・飲食収益（通年見込）</span>
+              <strong className="tabular" style={{ color: '#16A34A', whiteSpace: 'nowrap' }}>
+                +{formatFunds(finance.projectedMerchTotal)}
+              </strong>
+            </div>
+            <div className="pl-row">
+              <span>スポンサー収入見込（固定＋人気・順位）</span>
+              <strong className="tabular" style={{ color: '#16A34A', whiteSpace: 'nowrap' }}>
+                +{formatFunds(finance.projectedSponsor)}
+              </strong>
+            </div>
+            <div className="pl-row">
+              <span>順位賞金見込（現在 {finance.currentRank}位）</span>
+              <strong className="tabular" style={{ color: '#16A34A', whiteSpace: 'nowrap' }}>
+                +{formatFunds(finance.projectedPrize)}
+              </strong>
+            </div>
+            {finance.postingRevenue > 0 && (
+              <div className="pl-row">
+                <span>MLBポスティング譲渡金</span>
+                <strong className="tabular" style={{ color: '#3730A3', whiteSpace: 'nowrap' }}>
+                  +{formatFunds(finance.postingRevenue)}
                 </strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>グッズ・飲食収益</span>
-                <strong className="tabular" style={{ color: '#16A34A' }}>
-                  +{formatFunds(userTeam.seasonFinance.merchRevenue)}
+            )}
+            <div className="pl-total-row" style={{ color: '#047857', marginBottom: '10px' }}>
+              <span>通年収入 合計</span>
+              <span className="tabular">+{formatFunds(finance.projectedTotalRevenue)}</span>
+            </div>
+
+            <div style={{ fontSize: '11px', fontWeight: 900, color: '#B91C1C', marginBottom: '2px' }}>
+              【支出・必要経費】
+            </div>
+            <div className="pl-row">
+              <span>選手年俸総額（支配下 {finance.rosterCount}/70名）</span>
+              <strong className="tabular" style={{ color: '#DC2626', whiteSpace: 'nowrap' }}>
+                -{formatFunds(finance.currentPayroll)}
+              </strong>
+            </div>
+            <div className="pl-row">
+              <span>球団設備 維持費（年額）</span>
+              <strong className="tabular" style={{ color: '#DC2626', whiteSpace: 'nowrap' }}>
+                -{formatFunds(finance.maintenanceAnnual)}
+              </strong>
+            </div>
+            <div className="pl-row">
+              <span>設備投資費（今季実施済）</span>
+              <strong className="tabular" style={{ color: '#DC2626', whiteSpace: 'nowrap' }}>
+                -{formatFunds(finance.upgradeExpense)}
+              </strong>
+            </div>
+            <div className="pl-row">
+              <span>選手獲得費（FA・外国人・自由契約）</span>
+              <strong className="tabular" style={{ color: '#DC2626', whiteSpace: 'nowrap' }}>
+                -{formatFunds(finance.signingExpense)}
+              </strong>
+            </div>
+            {finance.draftBonusExpense > 0 && (
+              <div className="pl-row">
+                <span>ドラフト契約金（支払済）</span>
+                <strong className="tabular" style={{ color: '#DC2626', whiteSpace: 'nowrap' }}>
+                  -{formatFunds(finance.draftBonusExpense)}
                 </strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>設備投資・獲得費</span>
-                <strong className="tabular" style={{ color: '#DC2626' }}>
-                  -{formatFunds(userTeam.seasonFinance.upgradeExpense + userTeam.seasonFinance.signingExpense)}
-                </strong>
+            )}
+            <div className="pl-total-row" style={{ color: '#B91C1C' }}>
+              <span>通年支出 合計</span>
+              <span className="tabular">-{formatFunds(finance.projectedTotalExpense)}</span>
+            </div>
+
+            <div
+              className="pl-total-row"
+              style={{
+                marginTop: '8px',
+                padding: '7px 9px',
+                borderRadius: '8px',
+                borderTop: 'none',
+                background: finance.projectedNetProfit >= 0 ? '#ECFDF5' : '#FEF2F2',
+                color: finance.projectedNetProfit >= 0 ? '#047857' : '#B91C1C',
+              }}
+            >
+              <span>差引：今季着地見込み純損益</span>
+              <span className="tabular">
+                {finance.projectedNetProfit >= 0 ? '+' : ''}
+                {formatFunds(finance.projectedNetProfit)}
+              </span>
+            </div>
+          </div>
+
+          {/* Card 3: Offseason Reinforcement Budget Guide */}
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">オフ補強・予算見込み</h3>
+              <span className="section-sub">ドラフト・FA・外国人目安</span>
+            </div>
+
+            <div className="pl-row">
+              <span>決算後見込資金</span>
+              <strong className="tabular">{formatFunds(finance.projectedYearEndFunds)}</strong>
+            </div>
+            <div className="pl-row">
+              <span>ドラフト契約金見込（最大5名）</span>
+              <strong className="tabular" style={{ color: '#DC2626' }}>
+                -{formatFunds(finance.offseasonPlan.estimatedDraftBonus)}
+              </strong>
+            </div>
+            <div className="pl-row">
+              <span>運転安全留保枠</span>
+              <strong className="tabular" style={{ color: '#64748B' }}>
+                -{formatFunds(finance.offseasonPlan.safetyReserve)}
+              </strong>
+            </div>
+            <div className="pl-total-row" style={{ color: 'var(--accent-blue)' }}>
+              <span>FA・外国人・設備に使える余剰予算</span>
+              <span className="tabular">{formatFunds(finance.offseasonPlan.discretionaryBudget)}</span>
+            </div>
+
+            <div className="pl-row" style={{ marginTop: '6px' }}>
+              <span>来季契約更改 年俸増減見込み</span>
+              <strong
+                className="tabular"
+                style={{
+                  color: finance.offseasonPlan.estimatedNextPayrollDelta >= 0 ? '#B45309' : '#047857',
+                }}
+              >
+                {finance.offseasonPlan.estimatedNextPayrollDelta >= 0 ? '+' : ''}
+                {formatFunds(finance.offseasonPlan.estimatedNextPayrollDelta)}
+              </strong>
+            </div>
+
+            <div className="budget-grid">
+              <div
+                className={
+                  finance.offseasonPlan.canAffordFaStar === 'ok'
+                    ? 'budget-pill-ok'
+                    : finance.offseasonPlan.canAffordFaStar === 'tight'
+                      ? 'budget-pill-warn'
+                      : 'budget-pill-tight'
+                }
+              >
+                <div>FA大物獲得</div>
+                <div>
+                  {finance.offseasonPlan.canAffordFaStar === 'ok'
+                    ? '○ 十分可能'
+                    : finance.offseasonPlan.canAffordFaStar === 'tight'
+                      ? '△ 厳選なら可'
+                      : '× 資金厳しめ'}
+                </div>
               </div>
-              <div className="section-sub" style={{ borderTop: '1px solid var(--border-color)', paddingTop: '6px' }}>
-                ※ スポンサー収入・順位賞金・年俸総額・設備維持費はシーズン終了時の年間決算で一括精算されます。
+              <div
+                className={
+                  finance.offseasonPlan.canAffordForeign === 'ok'
+                    ? 'budget-pill-ok'
+                    : finance.offseasonPlan.canAffordForeign === 'tight'
+                      ? 'budget-pill-warn'
+                      : 'budget-pill-tight'
+                }
+              >
+                <div>新外国人補強</div>
+                <div>
+                  {finance.offseasonPlan.canAffordForeign === 'ok'
+                    ? '○ 十分可能'
+                    : finance.offseasonPlan.canAffordForeign === 'tight'
+                      ? '△ 1名目安'
+                      : '× 見送り推奨'}
+                </div>
               </div>
+              <div
+                className={
+                  finance.offseasonPlan.nextFacilityMinCost === 0 ||
+                  finance.offseasonPlan.canAffordFacility
+                    ? 'budget-pill-ok'
+                    : 'budget-pill-warn'
+                }
+              >
+                <div>設備強化</div>
+                <div>
+                  {finance.offseasonPlan.nextFacilityMinCost === 0
+                    ? '全施設MAX'
+                    : finance.offseasonPlan.canAffordFacility
+                      ? `○ ${formatFunds(finance.offseasonPlan.nextFacilityMinCost)}〜`
+                      : `△ 要${formatFunds(finance.offseasonPlan.nextFacilityMinCost)}`}
+                </div>
+              </div>
+            </div>
+
+            {finance.postingCandidates.length > 0 && (
+              <div
+                style={{
+                  marginTop: '8px',
+                  padding: '7px 9px',
+                  borderRadius: '8px',
+                  background: '#EEF2FF',
+                  border: '1px solid #C7D2FE',
+                  fontSize: '11.5px',
+                  color: '#3730A3',
+                }}
+              >
+                <strong>🌎 ポスティング譲渡金見込み対象：</strong>
+                {finance.postingCandidates
+                  .map((c) => `${c.player.name}（約${formatFunds(c.estimatedFee)}）`)
+                  .join('・')}
+              </div>
+            )}
+          </div>
+
+          {/* Card 4: Payroll Breakdown & Top 5 Earners */}
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">年俸内訳 ＆ 高年俸TOP5</h3>
+              <span className="tabular section-sub">年俸対収入比 {finance.payrollToRevPct}%</span>
+            </div>
+
+            <div className="rating-bar-bg" style={{ height: '8px', marginBottom: '8px' }}>
+              <div
+                className="rating-bar-fill"
+                style={{
+                  width: `${Math.min(100, finance.payrollToRevPct)}%`,
+                  backgroundColor:
+                    finance.payrollToRevPct > 65
+                      ? '#EF4444'
+                      : finance.payrollToRevPct > 50
+                        ? '#F59E0B'
+                        : '#22C55E',
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '5px',
+                fontSize: '11.5px',
+                marginBottom: '10px',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <div>1軍年俸：<strong className="tabular">{formatFunds(finance.ichigunPayroll)}</strong></div>
+              <div>2軍年俸：<strong className="tabular">{formatFunds(finance.nigunPayroll)}</strong></div>
+              <div>投手陣：<strong className="tabular">{formatFunds(finance.pitcherPayroll)}</strong></div>
+              <div>野手陣：<strong className="tabular">{formatFunds(finance.batterPayroll)}</strong></div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                外国人枠（{finance.foreignCount}名）：
+                <strong className="tabular">{formatFunds(finance.foreignPayroll)}</strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {finance.topPaidPlayers.map(({ player: p, sharePct }) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="player-row"
+                  style={{ width: '100%', textAlign: 'left', padding: '6px 8px' }}
+                  onClick={() => onSelectPlayer(p.id)}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                    <PlayerAvatar
+                      player={p}
+                      teamColor={userTeam.color}
+                      secondaryColor={userTeam.secondaryColor}
+                      size={28}
+                    />
+                    <PosPill pos={p.primaryPos} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, fontSize: '12px' }}>{p.name}</span>
+                        <StarBadge player={p} />
+                        <AgeBadge age={p.age} />
+                      </div>
+                      <div className="tabular section-sub">チーム年俸比 {sharePct}%</div>
+                    </div>
+                  </div>
+                  <strong className="tabular" style={{ fontSize: '12px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {formatSalary(p.contract.salary)}
+                  </strong>
+                </button>
+              ))}
             </div>
           </div>
         </>
@@ -522,38 +844,75 @@ export function ManagementTab({ state, mutateGame, onSelectPlayer, notify }: Pro
 
       {/* 5. HISTORY */}
       {sub === 'history' && (
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">球団記録・シーズン歴代史</h3>
-          </div>
-          <div className="section-sub" style={{ marginBottom: '8px' }}>
-            通算 リーグ優勝 {userTeam.pennants}回 ／ 日本一 {userTeam.championships}回
-          </div>
-          {state.history.length === 0 ? (
-            <div className="section-sub">1年目のペナント終了後に歴代記録が追加されます。</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {state.history.map((h) => (
-                <div key={h.year} className="player-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong>{h.year}年シーズン</strong>
-                    <span className="tabular" style={{ fontWeight: 800, color: 'var(--accent-blue)' }}>
-                      {userTeam.shortName}：{h.userRank}位（{h.userWins}勝{h.userLosses}敗）
-                    </span>
-                  </div>
-                  <div className="section-sub" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span>日本一：</span>
-                    <TeamBadge team={state.teams[h.japanChampionId]} />
-                    <span>{state.teams[h.japanChampionId]?.name}</span>
-                  </div>
-                  <div className="section-sub">
-                    MVP：セ {h.centralMvpName} ／ パ {h.pacificMvpName}
-                  </div>
-                </div>
-              ))}
+        <>
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">球団記録・シーズン歴代史</h3>
             </div>
-          )}
-        </div>
+            <div className="section-sub" style={{ marginBottom: '8px' }}>
+              通算 リーグ優勝 {userTeam.pennants}回 ／ 日本一 {userTeam.championships}回
+            </div>
+            {state.history.length === 0 ? (
+              <div className="section-sub">1年目のペナント終了後に歴代記録が追加されます。</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {state.history.map((h) => (
+                  <div key={h.year} className="player-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong>{h.year}年シーズン</strong>
+                      <span className="tabular" style={{ fontWeight: 800, color: 'var(--accent-blue)' }}>
+                        {userTeam.shortName}：{h.userRank}位（{h.userWins}勝{h.userLosses}敗）
+                      </span>
+                    </div>
+                    <div className="section-sub" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span>日本一：</span>
+                      <TeamBadge team={state.teams[h.japanChampionId]} />
+                      <span>{state.teams[h.japanChampionId]?.name}</span>
+                    </div>
+                    <div className="section-sub">
+                      MVP：セ {h.centralMvpName} ／ パ {h.pacificMvpName}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">🌎 メジャー移籍・ポスティング組（{mlbPlayers.length}名）</h3>
+            </div>
+            {mlbPlayers.length === 0 ? (
+              <div className="section-sub">現在メジャーリーグで挑戦中の選手はまだいません。</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {mlbPlayers.map((p: Player) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="player-row"
+                    style={{ width: '100%', textAlign: 'left', padding: '7px 9px' }}
+                    onClick={() => onSelectPlayer(p.id)}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+                      <PlayerAvatar player={p} teamColor="#1E3A8A" secondaryColor="#DC2626" size={28} />
+                      <PosPill pos={p.primaryPos} />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 800, fontSize: '12.5px' }}>{p.name}</span>
+                          <StarBadge player={p} />
+                          <AgeBadge age={p.age} />
+                        </div>
+                        <div className="section-sub">{p.history[p.history.length - 1] ?? 'MLB移籍'}</div>
+                      </div>
+                    </div>
+                    <span className="mlb-chip">MLB</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

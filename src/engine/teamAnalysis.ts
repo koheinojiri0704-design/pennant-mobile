@@ -92,7 +92,9 @@ function getBucketKey(p: Player): PositionBucketKey {
 }
 
 export function analyzeTeamRoster(teamPlayers: Player[]): TeamRosterAnalysis {
-  const active = teamPlayers.filter((p) => p.rosterStatus !== 'retired');
+  const active = teamPlayers.filter(
+    (p) => p.rosterStatus !== 'retired' && p.rosterStatus !== 'mlb',
+  );
   const totalCount = active.length;
   const pitchers = active.filter((p) => p.primaryPos === 'P');
   const batters = active.filter((p) => p.primaryPos !== 'P');
@@ -328,7 +330,7 @@ export function analyzeLeagueTeamComparison(
 
   const snapshots = allTeamIds.map((tid) => {
     const roster = Object.values(state.players).filter(
-      (p) => p.teamId === tid && p.rosterStatus !== 'retired',
+      (p) => p.teamId === tid && p.rosterStatus !== 'retired' && p.rosterStatus !== 'mlb',
     );
     const analysis = analyzeTeamRoster(roster);
     const healthy = roster.filter((p) => !p.injury);

@@ -331,6 +331,86 @@ describe('Roster Rules, Injuries, Awakenings, Trades, Finance & Persistence', ()
     expect(second.promoted).toBe(0);
     expect(second.demoted).toBe(0);
   });
+
+  it('computes detailed P&L, health grade, and offseason budget guide in analyzeTeamFinance', async () => {
+    const { analyzeTeamFinance, getDraftSigningBonus } = await import('../src/engine/finance');
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+    const report = analyzeTeamFinance(state, 'tokyo_emp');
+
+    expect(report.fundsRank).toBeGreaterThanOrEqual(1);
+    expect(report.fundsRank).toBeLessThanOrEqual(12);
+    expect(report.payrollRank).toBeGreaterThanOrEqual(1);
+    expect(report.payrollRank).toBeLessThanOrEqual(12);
+    expect(['S', 'A', 'B', 'C', 'D']).toContain(report.healthGrade);
+    expect(report.projectedTotalRevenue).toBeGreaterThan(0);
+    expect(report.projectedTotalExpense).toBeGreaterThan(0);
+    expect(report.offseasonPlan.discretionaryBudget).toBeGreaterThanOrEqual(0);
+    expect(report.topPaidPlayers).toHaveLength(5);
+    expect(report.topPaidPlayers[0].player.contract.salary).toBeGreaterThanOrEqual(
+      report.topPaidPlayers[4].player.contract.salary,
+    );
+    expect(getDraftSigningBonus(1)).toBe(10000);
+    expect(getDraftSigningBonus(2)).toBe(7000);
+  });
+
+  it('handles MLB posting approvals, release fees, and rejection cleanly', async () => {
+    const {
+      initiateUserPosting,
+      respondToPostingRequest,
+      startFreeAgencyPhase,
+      startOffseason,
+    } = await import('../src/engine/offseason');
+    const { estimatePostingFee } = await import('../src/engine/scouting');
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+    state.phase = 'offseason';
+    startOffseason(state);
+
+    const star = Object.values(state.players).find(
+      (p) => p.teamId === 'tokyo_emp' && !p.isForeign && p.primaryPos !== 'P',
+    )!;
+    star.age = 26;
+    star.serviceYears = 5;
+    star.batter.contact = 86;
+    star.batter.power = 88;
+    star.batter.speed = 78;
+
+    const estFee = estimatePostingFee(star);
+    expect(estFee).toBeGreaterThanOrEqual(30000);
+
+    startFreeAgencyPhase(state);
+    const fundsBefore = state.teams.tokyo_emp.funds;
+
+    const postRes = initiateUserPosting(state, star.id);
+    expect(postRes.success).toBe(true);
+    expect(star.rosterStatus).toBe('mlb');
+    expect(star.teamId).toBeNull();
+    expect(state.teams.tokyo_emp.funds).toBe(fundsBefore + estFee);
+    expect(state.teams.tokyo_emp.seasonFinance.postingRevenue).toBe(estFee);
+
+    // Rejecting a pending posting request retains the player cleanly
+    const secondStar = Object.values(state.players).find(
+      (p) => p.teamId === 'tokyo_emp' && !p.isForeign && p.id !== star.id,
+    )!;
+    state.offseason!.postingRequests!.push({
+      playerId: secondStar.id,
+      playerName: secondStar.name,
+      originTeamId: 'tokyo_emp',
+      pos: secondStar.primaryPos,
+      age: secondStar.age,
+      ovr: 76,
+      estimatedFee: 80000,
+      mlbClubName: 'シアトル・M',
+      mlbContractLabel: '4年総額5,500万ドル規模',
+      type: 'posting',
+      status: 'pending',
+      message: 'ポスティング希望',
+    });
+    const rejRes = respondToPostingRequest(state, secondStar.id, false);
+    expect(rejRes.success).toBe(true);
+    expect(secondStar.teamId).toBe('tokyo_emp');
+    expect(secondStar.rosterStatus).not.toBe('mlb');
+  });
 });
+
 
 

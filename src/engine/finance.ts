@@ -1,6 +1,19 @@
-import type { Player, Team, TeamFacilities } from '../types';
-import { calcPlayerOverall } from './ratings';
+import type { GameState, Player, Team, TeamFacilities } from '../types';
+import { calcPlayerOverall, calcStandingsFromResults } from './ratings';
 import { clamp } from './rng';
+import { computePlayerMlbAmbition } from './scouting';
+
+export const DRAFT_SIGNING_BONUSES: Record<number, number> = {
+  1: 10000,
+  2: 7000,
+  3: 5000,
+  4: 3500,
+  5: 2500,
+};
+
+export function getDraftSigningBonus(round: number): number {
+  return DRAFT_SIGNING_BONUSES[round] ?? 2000;
+}
 
 export const FACILITY_UPGRADE_COSTS: Record<number, number> = {
   1: 18000, // 1->2: 1.8億
@@ -83,7 +96,7 @@ export function settleSeasonEndFinance(
   isJapanChamp: boolean,
 ): { netProfit: number; sponsor: number; prize: number; payroll: number; maintenance: number } {
   const teamPlayers = Object.values(players).filter(
-    (p) => p.teamId === team.id && p.rosterStatus !== 'retired',
+    (p) => p.teamId === team.id && p.rosterStatus !== 'retired' && p.rosterStatus !== 'mlb',
   );
   const payroll = teamPlayers.reduce((sum, p) => sum + p.contract.salary, 0);
   const sponsor = Math.round(
@@ -119,12 +132,14 @@ export function settleSeasonEndFinance(
     team.seasonFinance.ticketRevenue +
     team.seasonFinance.merchRevenue +
     team.seasonFinance.sponsorRevenue +
-    team.seasonFinance.prizeRevenue;
+    team.seasonFinance.prizeRevenue +
+    (team.seasonFinance.postingRevenue ?? 0);
   const totalExp =
     team.seasonFinance.payrollExpense +
     team.seasonFinance.facilityMaintenance +
     team.seasonFinance.upgradeExpense +
-    team.seasonFinance.signingExpense;
+    team.seasonFinance.signingExpense +
+    (team.seasonFinance.draftBonusExpense ?? 0);
 
   return {
     netProfit: totalRev - totalExp,
@@ -145,6 +160,8 @@ export function resetTeamSeasonFinance(team: Team): void {
     facilityMaintenance: 0,
     upgradeExpense: 0,
     signingExpense: 0,
+    draftBonusExpense: 0,
+    postingRevenue: 0,
     totalAttendance: 0,
     homeGamesPlayed: 0,
   };
@@ -227,3 +244,355 @@ export function classifyFaRank(
   if (idx >= 3 && idx < 10) return 'B';
   return 'C';
 }
+
+export interface TeamFinanceReport {
+  teamId: string;
+  currentFunds: number;
+  fundsRank: number;
+  payrollRank: number;
+  currentRank: number;
+  winPct: number;
+  rosterCount: number;
+  foreignCount: number;
+  homePlayed: number;
+  homeScheduled: number;
+  homeRemaining: number;
+  avgAttendancePerGame: number;
+  ticketToDate: number;
+  projectedRemainingTicket: number;
+  projectedTicketTotal: number;
+  merchToDate: number;
+  projectedRemainingMerch: number;
+  projectedMerchTotal: number;
+  projectedSponsor: number;
+  projectedPrize: number;
+  postingRevenue: number;
+  projectedTotalRevenue: number;
+  currentPayroll: number;
+  maintenanceAnnual: number;
+  upgradeExpense: number;
+  signingExpense: number;
+  draftBonusExpense: number;
+  projectedTotalExpense: number;
+  projectedNetProfit: number;
+  projectedYearEndFunds: number;
+  healthGrade: 'S' | 'A' | 'B' | 'C' | 'D';
+  healthLabel: string;
+  healthColor: string;
+  healthBg: string;
+  advice: string;
+  offseasonPlan: {
+    estimatedDraftBonus: number;
+    estimatedNextPayrollDelta: number;
+    safetyReserve: number;
+    discretionaryBudget: number;
+    canAffordFaStar: 'ok' | 'tight' | 'short';
+    canAffordForeign: 'ok' | 'tight' | 'short';
+    nextFacilityMinCost: number;
+    canAffordFacility: boolean;
+  };
+  ichigunPayroll: number;
+  nigunPayroll: number;
+  pitcherPayroll: number;
+  batterPayroll: number;
+  foreignPayroll: number;
+  payrollToRevPct: number;
+  topPaidPlayers: { player: Player; sharePct: number }[];
+  postingCandidates: { player: Player; estimatedFee: number }[];
+}
+
+export function analyzeTeamFinance(state: GameState, teamId: string): TeamFinanceReport {
+  const team = state.teams[teamId] ?? state.teams[state.userTeamId];
+  const allTeamIds = state.teamOrder.length > 0 ? state.teamOrder : [team.id];
+
+  const activeByTeam: Record<string, Player[]> = {};
+  const payrollByTeam: Record<string, number> = {};
+  for (const tid of allTeamIds) {
+    activeByTeam[tid] = [];
+    payrollByTeam[tid] = 0;
+  }
+  for (const p of Object.values(state.players)) {
+    if (!p.teamId || p.rosterStatus === 'retired' || p.rosterStatus === 'mlb') continue;
+    if (!activeByTeam[p.teamId]) activeByTeam[p.teamId] = [];
+    activeByTeam[p.teamId].push(p);
+    payrollByTeam[p.teamId] = (payrollByTeam[p.teamId] ?? 0) + p.contract.salary;
+  }
+
+  const teamPlayers = activeByTeam[team.id] ?? [];
+  const currentPayroll = payrollByTeam[team.id] ?? 0;
+
+  const fundsRank =
+    1 + allTeamIds.filter((tid) => state.teams[tid].funds > team.funds).length;
+  const payrollRank =
+    1 + allTeamIds.filter((tid) => (payrollByTeam[tid] ?? 0) > currentPayroll).length;
+
+  const leagueStandings = calcStandingsFromResults(state, state.recentResults, team.league);
+  const rankIdx = leagueStandings.findIndex((s) => s.teamId === team.id);
+  const currentRank = rankIdx >= 0 ? rankIdx + 1 : 3;
+  const winPct = rankIdx >= 0 ? leagueStandings[rankIdx].pct : 0.5;
+
+  const sf = team.seasonFinance;
+  const totalFacilityLvs =
+    team.facilities.scout +
+    team.facilities.training +
+    team.facilities.medical +
+    team.facilities.marketing;
+  const maintenanceAnnual = totalFacilityLvs * FACILITY_MAINTENANCE_PER_LV;
+
+  const scheduledHomeCount = state.schedule.filter((g) => g.homeTeamId === team.id).length;
+  const homeScheduled = scheduledHomeCount > 0 ? scheduledHomeCount : 72;
+  const homePlayed = sf.homeGamesPlayed;
+  const homeRemaining =
+    state.phase === 'offseason' ? 0 : Math.max(0, homeScheduled - homePlayed);
+
+  const estBaseFill = clamp(
+    0.42 +
+      (team.fanBase / 100) * 0.36 +
+      (winPct - 0.48) * 0.32 +
+      (team.facilities.marketing - 1) * 0.042,
+    0.38,
+    0.99,
+  );
+  const estAtt = Math.round(team.stadium.capacity * estBaseFill);
+  const avgAttendancePerGame =
+    homePlayed > 0 ? Math.round(sf.totalAttendance / homePlayed) : estAtt;
+
+  const ticketPerGame =
+    homePlayed >= 3 ? sf.ticketRevenue / homePlayed : Math.round(avgAttendancePerGame * 0.38);
+  const merchPerGame =
+    homePlayed >= 3
+      ? sf.merchRevenue / homePlayed
+      : Math.round(
+          avgAttendancePerGame * (0.065 + (team.facilities.marketing - 1) * 0.015),
+        );
+
+  const isOffseasonSettled = state.phase === 'offseason';
+  const projectedRemainingTicket = isOffseasonSettled
+    ? 0
+    : Math.round(ticketPerGame * homeRemaining);
+  const projectedRemainingMerch = isOffseasonSettled
+    ? 0
+    : Math.round(merchPerGame * homeRemaining);
+  const projectedTicketTotal = sf.ticketRevenue + projectedRemainingTicket;
+  const projectedMerchTotal = sf.merchRevenue + projectedRemainingMerch;
+
+  const projectedSponsor = isOffseasonSettled
+    ? sf.sponsorRevenue
+    : Math.round(
+        55000 +
+          team.fanBase * 850 +
+          team.facilities.marketing * 9000 +
+          (currentRank === 1 ? 25000 : currentRank <= 3 ? 12000 : 0),
+      );
+  const projectedPrize = isOffseasonSettled
+    ? sf.prizeRevenue
+    : currentRank === 1
+      ? 35000
+      : currentRank === 2
+        ? 15000
+        : currentRank === 3
+          ? 8000
+          : 2000;
+  const postingRevenue = sf.postingRevenue ?? 0;
+  const draftBonusExpense = sf.draftBonusExpense ?? 0;
+  const payrollForSettlement =
+    isOffseasonSettled && sf.payrollExpense > 0 ? sf.payrollExpense : currentPayroll;
+
+  const projectedTotalRevenue =
+    projectedTicketTotal +
+    projectedMerchTotal +
+    projectedSponsor +
+    projectedPrize +
+    postingRevenue;
+  const projectedTotalExpense =
+    payrollForSettlement +
+    maintenanceAnnual +
+    sf.upgradeExpense +
+    sf.signingExpense +
+    draftBonusExpense;
+  const projectedNetProfit = projectedTotalRevenue - projectedTotalExpense;
+
+  const projectedYearEndFunds = isOffseasonSettled
+    ? team.funds
+    : team.funds +
+      projectedRemainingTicket +
+      projectedRemainingMerch +
+      projectedSponsor +
+      projectedPrize -
+      currentPayroll -
+      maintenanceAnnual;
+
+  // Financial Health Grade
+  let healthGrade: TeamFinanceReport['healthGrade'] = 'B';
+  let healthLabel = '安定圏';
+  let healthColor = '#1D4ED8';
+  let healthBg = '#DBEAFE';
+  let advice = '黒字〜収支トントン圏内。無理のない範囲でFA・ドラフト補強を進められます。';
+
+  if (projectedYearEndFunds >= 150000 && projectedNetProfit >= 20000) {
+    healthGrade = 'S';
+    healthLabel = '盤石・超健全経営';
+    healthColor = '#047857';
+    healthBg = '#DCFCE7';
+    advice = '潤沢なキャッシュと黒字見通し。大型FA補強や設備Lv.5投資を積極検討できます。';
+  } else if (projectedYearEndFunds >= 90000 && projectedNetProfit >= 0) {
+    healthGrade = 'A';
+    healthLabel = '良好・黒字見通し';
+    healthColor = '#0369A1';
+    healthBg = '#E0F2FE';
+    advice = '収支は健全な黒字基調。補強と施設投資のバランスが良く中長期戦力強化に向きます。';
+  } else if (projectedYearEndFunds >= 40000 && projectedNetProfit >= -15000) {
+    healthGrade = 'B';
+    healthLabel = '安定圏';
+    healthColor = '#1D4ED8';
+    healthBg = '#DBEAFE';
+    advice = '資金は確保できていますが大きな浪費は禁物。ドラフト中心＋堅実な補強が有効です。';
+  } else if (projectedYearEndFunds >= 10000) {
+    healthGrade = 'C';
+    healthLabel = 'やや緊縮・収支注意';
+    healthColor = '#B45309';
+    healthBg = '#FEF3C7';
+    advice = '年俸負担に対し決算後資金がややタイト。広報強化や高年俸控え整理、ポスティング譲渡金も選択肢。';
+  } else {
+    healthGrade = 'D';
+    healthLabel = '資金難・赤字危機';
+    healthColor = '#B91C1C';
+    healthBg = '#FEE2E2';
+    advice = '決算後に資金不足の恐れあり。高年俸選手のトレード整理やFA引き止め抑制を検討してください。';
+  }
+
+  // Offseason Budget Plan
+  let estimatedDraftBonus = 28000;
+  if (state.phase === 'offseason' && state.offseason) {
+    const step = state.offseason.step;
+    if (step === 'awards' || step === 'cuts') {
+      estimatedDraftBonus = 28000;
+    } else if (step === 'draft' && !state.offseason.draft?.userDoneDrafting) {
+      const remRounds = Math.max(0, 6 - (state.offseason.draft?.round ?? 1));
+      estimatedDraftBonus = remRounds * 5500;
+    } else {
+      estimatedDraftBonus = 0;
+    }
+  }
+
+  const estimatedNextPayrollDelta =
+    state.seasonDay >= 35 || state.phase !== 'regular'
+      ? teamPlayers.reduce((sum, p) => sum + (evaluateFairSalary(p) - p.contract.salary), 0)
+      : Math.round(currentPayroll * 0.04);
+
+  const safetyReserve = 15000;
+  const discretionaryBudget = Math.max(
+    0,
+    projectedYearEndFunds - estimatedDraftBonus - safetyReserve,
+  );
+  const canAffordFaStar: 'ok' | 'tight' | 'short' =
+    discretionaryBudget >= 25000 ? 'ok' : discretionaryBudget >= 14000 ? 'tight' : 'short';
+  const canAffordForeign: 'ok' | 'tight' | 'short' =
+    discretionaryBudget >= 18000 ? 'ok' : discretionaryBudget >= 9000 ? 'tight' : 'short';
+
+  const upgradeCosts = (Object.values(team.facilities) as number[])
+    .filter((lv) => lv < 5)
+    .map((lv) => FACILITY_UPGRADE_COSTS[lv])
+    .filter((c) => typeof c === 'number');
+  const nextFacilityMinCost = upgradeCosts.length > 0 ? Math.min(...upgradeCosts) : 0;
+  const canAffordFacility =
+    nextFacilityMinCost > 0 && discretionaryBudget >= nextFacilityMinCost;
+
+  // Payroll breakdown
+  const ichigunPayroll = teamPlayers
+    .filter((p) => p.rosterStatus === 'ichigun')
+    .reduce((s, p) => s + p.contract.salary, 0);
+  const nigunPayroll = currentPayroll - ichigunPayroll;
+  const pitcherPayroll = teamPlayers
+    .filter((p) => p.primaryPos === 'P')
+    .reduce((s, p) => s + p.contract.salary, 0);
+  const batterPayroll = currentPayroll - pitcherPayroll;
+  const foreignPayroll = teamPlayers
+    .filter((p) => p.isForeign)
+    .reduce((s, p) => s + p.contract.salary, 0);
+  const payrollToRevPct =
+    projectedTotalRevenue > 0
+      ? Math.round((currentPayroll / projectedTotalRevenue) * 100)
+      : 100;
+
+  const topPaidPlayers = [...teamPlayers]
+    .sort((a, b) => b.contract.salary - a.contract.salary)
+    .slice(0, 5)
+    .map((player) => ({
+      player,
+      sharePct:
+        currentPayroll > 0
+          ? Number(((player.contract.salary / currentPayroll) * 100).toFixed(1))
+          : 0,
+    }));
+
+  const postingCandidates = teamPlayers
+    .filter((p) => {
+      if (p.isForeign || p.serviceYears < 4 || p.age > 32) return false;
+      if (calcPlayerOverall(p) < 70) return false;
+      return computePlayerMlbAmbition(p).hasMlbDream;
+    })
+    .map((player) => ({
+      player,
+      estimatedFee: computePlayerMlbAmbition(player).estimatedPostingFee,
+    }))
+    .sort((a, b) => b.estimatedFee - a.estimatedFee)
+    .slice(0, 3);
+
+  return {
+    teamId: team.id,
+    currentFunds: team.funds,
+    fundsRank,
+    payrollRank,
+    currentRank,
+    winPct,
+    rosterCount: teamPlayers.length,
+    foreignCount: teamPlayers.filter((p) => p.isForeign).length,
+    homePlayed,
+    homeScheduled,
+    homeRemaining,
+    avgAttendancePerGame,
+    ticketToDate: sf.ticketRevenue,
+    projectedRemainingTicket,
+    projectedTicketTotal,
+    merchToDate: sf.merchRevenue,
+    projectedRemainingMerch,
+    projectedMerchTotal,
+    projectedSponsor,
+    projectedPrize,
+    postingRevenue,
+    projectedTotalRevenue,
+    currentPayroll,
+    maintenanceAnnual,
+    upgradeExpense: sf.upgradeExpense,
+    signingExpense: sf.signingExpense,
+    draftBonusExpense,
+    projectedTotalExpense,
+    projectedNetProfit,
+    projectedYearEndFunds,
+    healthGrade,
+    healthLabel,
+    healthColor,
+    healthBg,
+    advice,
+    offseasonPlan: {
+      estimatedDraftBonus,
+      estimatedNextPayrollDelta,
+      safetyReserve,
+      discretionaryBudget,
+      canAffordFaStar,
+      canAffordForeign,
+      nextFacilityMinCost,
+      canAffordFacility,
+    },
+    ichigunPayroll,
+    nigunPayroll,
+    pitcherPayroll,
+    batterPayroll,
+    foreignPayroll,
+    payrollToRevPct,
+    topPaidPlayers,
+    postingCandidates,
+  };
+}
+

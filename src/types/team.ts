@@ -50,6 +50,8 @@ export interface SeasonFinance {
   facilityMaintenance: number;
   upgradeExpense: number;
   signingExpense: number;
+  draftBonusExpense?: number;
+  postingRevenue?: number;
   totalAttendance: number;
   homeGamesPlayed: number;
 }

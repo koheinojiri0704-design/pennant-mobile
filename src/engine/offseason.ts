@@ -6,7 +6,9 @@ import type {
   GameState,
   HistoryRecord,
   LeagueId,
+  MlbReturneeNotice,
   Player,
+  PostingRequest,
   SeasonAwardSummary,
 } from '../types';
 import { autoManageTeamRoster, MAX_ROSTER_PLAYERS, syncPlayerLineupsAfterRosterChange } from './aiManager';
@@ -14,6 +16,7 @@ import { applyOffseasonProgression } from './development';
 import {
   classifyFaRank,
   evaluateFairSalary,
+  getDraftSigningBonus,
   resetTeamSeasonFinance,
   settleSeasonEndFinance,
 } from './finance';
@@ -25,10 +28,16 @@ import {
   generateForeignMarket,
   generatePlayer,
 } from './generator';
-import { calcPlayerOverall, calcStandingsFromResults, formatAvg, formatEra } from './ratings';
+import {
+  calcPlayerOverall,
+  calcStandingsFromResults,
+  formatAvg,
+  formatEra,
+  formatFunds,
+} from './ratings';
 import { clamp, SeededRng } from './rng';
 import { generateSeasonSchedule } from './schedule';
-import { computePlayerFaOutlook } from './scouting';
+import { computePlayerFaOutlook, computePlayerMlbAmbition } from './scouting';
 
 function collectUsedNames(players: Record<string, Player>): Set<string> {
   return new Set(Object.values(players).map((p) => p.name));
@@ -36,7 +45,7 @@ function collectUsedNames(players: Record<string, Player>): Set<string> {
 
 function getTeamRoster(players: Record<string, Player>, teamId: string): Player[] {
   return Object.values(players).filter(
-    (p) => p.teamId === teamId && p.rosterStatus !== 'retired',
+    (p) => p.teamId === teamId && p.rosterStatus !== 'retired' && p.rosterStatus !== 'mlb',
   );
 }
 
@@ -409,10 +418,20 @@ function finalizeDraftPick(
   prospect.draftRound = round;
   prospect.draftPickOrder = pickNum;
 
+  const team = state.teams[teamId];
+  const bonus = getDraftSigningBonus(round);
+  if (team) {
+    team.funds -= bonus;
+    team.seasonFinance.draftBonusExpense =
+      (team.seasonFinance.draftBonusExpense ?? 0) + bonus;
+  }
+
   const p = prospect.truePlayer;
   p.teamId = teamId;
   p.rosterStatus = 'nigun';
-  p.history.push(`${state.year}年 ドラフト${round}位 (${state.teams[teamId].shortName})`);
+  p.history.push(
+    `${state.year}年 ドラフト${round}位 (${team?.shortName ?? teamId} / 契約金${formatFunds(bonus)})`,
+  );
   state.players[p.id] = p;
 }
 
@@ -805,17 +824,207 @@ export function executeActiveDraft(state: GameState, userNominatedIds: string[])
   state.rngState = rng.getState();
 }
 
+const MLB_CLUB_POOL = [
+  'ロサンゼルス・D',
+  'ニューヨーク・Y',
+  'ボストン・R',
+  'シカゴ・C',
+  'サンディエゴ・P',
+  'シアトル・M',
+  'トロント・B',
+  'テキサス・R',
+  'サンフランシスコ・G',
+  'ヒューストン・A',
+];
+
+function buildMlbContractLabel(ovr: number): string {
+  if (ovr >= 82) return '5年総額1億ドル規模';
+  if (ovr >= 77) return '4年総額5,500万ドル規模';
+  if (ovr >= 73) return '3年総額2,500万ドル規模';
+  return '2年総額1,000万ドル規模';
+}
+
 export function startFreeAgencyPhase(state: GameState): void {
   if (!state.offseason) return;
   const rng = new SeededRng(state.rngState);
 
-  // Identify FA-eligible players who declare FA (serviceYears >= 8, domestic, not multi-year, OVR >= 58)
+  const postingRequests: PostingRequest[] = [];
+  const mlbReturnees: MlbReturneeNotice[] = [];
+  const mlbDepartedIds = new Set<string>();
+
+  // 1) Check existing MLB players aged 33..38 for NPB return
+  for (const p of Object.values(state.players)) {
+    if (p.rosterStatus !== 'mlb' || p.age < 33 || p.age > 38) continue;
+    if (!rng.chance(0.35)) continue;
+
+    p.rosterStatus = 'free_agent';
+    p.teamId = null;
+    const prevClub = MLB_CLUB_POOL[rng.int(0, MLB_CLUB_POOL.length - 1)];
+    const askSal = Math.max(
+      4000,
+      Math.round((evaluateFairSalary(p) * rng.range(0.95, 1.15)) / 500) * 500,
+    );
+    mlbReturnees.push({
+      playerId: p.id,
+      playerName: p.name,
+      age: p.age,
+      pos: p.primaryPos,
+      prevMlbClub: prevClub,
+      askingSalary: askSal,
+      signedTeamId: null,
+    });
+    state.news.unshift({
+      id: `news_mlb_ret_${state.year}_${p.id}`,
+      year: state.year,
+      day: 0,
+      dateLabel: `${state.year}年オフ`,
+      category: 'offseason',
+      headline: `【MLB帰国】元メジャー・${p.name}（${p.age}歳）が日本球界復帰へ`,
+      detail: `${prevClub}などを経て自由契約として国内球団との交渉に入ります。`,
+      playerId: p.id,
+    });
+  }
+
+  // 2) Overseas FA & Posting Requests among domestic stars with MLB ambition
+  let userPostingCount = 0;
+  let totalPostingCount = 0;
+
+  for (const p of Object.values(state.players)) {
+    if (
+      !p.teamId ||
+      p.isForeign ||
+      p.rosterStatus === 'retired' ||
+      p.rosterStatus === 'mlb'
+    ) {
+      continue;
+    }
+    const amb = computePlayerMlbAmbition(p);
+    if (!amb.hasMlbDream) continue;
+    const ovr = calcPlayerOverall(p);
+    const originTeam = state.teams[p.teamId];
+
+    // Overseas FA (8+ service years, single-year, age <= 34, OVR >= 73)
+    if (p.serviceYears >= 8 && !p.contract.isMultiYear && p.age <= 34 && ovr >= 73) {
+      const prob = ovr >= 78 ? 0.55 : 0.32;
+      if (rng.chance(prob)) {
+        const club = rng.pick(MLB_CLUB_POOL);
+        const contractLabel = buildMlbContractLabel(ovr);
+        const prevTid = p.teamId;
+        p.teamId = null;
+        p.rosterStatus = 'mlb';
+        p.history.push(`${state.year}年オフ 海外FA権行使でMLB・${club}へ移籍`);
+        if (originTeam) syncPlayerLineupsAfterRosterChange(originTeam, state.players);
+        mlbDepartedIds.add(p.id);
+
+        postingRequests.push({
+          playerId: p.id,
+          playerName: p.name,
+          originTeamId: prevTid,
+          pos: p.primaryPos,
+          age: p.age,
+          ovr,
+          estimatedFee: 0,
+          mlbClubName: club,
+          mlbContractLabel: contractLabel,
+          type: 'overseas_fa',
+          status: 'approved_mlb',
+          message: `${originTeam?.shortName ?? ''}・${p.name}が海外FA権を行使し${club}（${contractLabel}）へ移籍決定！`,
+        });
+        state.news.unshift({
+          id: `news_ovfa_${state.year}_${p.id}`,
+          year: state.year,
+          day: 0,
+          dateLabel: `${state.year}年オフ`,
+          category: 'offseason',
+          headline: `【海外FA】${originTeam?.shortName ?? ''}・${p.name}が${club}へMLB移籍！`,
+          detail: `${contractLabel}の大型契約でメジャー挑戦が決まりました。`,
+          teamId: prevTid,
+          playerId: p.id,
+        });
+        continue;
+      }
+    }
+
+    // Posting request (4..7 service years, age <= 31, OVR >= 72)
+    if (
+      p.serviceYears >= 4 &&
+      p.serviceYears < 8 &&
+      p.age <= 31 &&
+      ovr >= 72 &&
+      totalPostingCount < 3
+    ) {
+      const isUser = p.teamId === state.userTeamId;
+      if (isUser && userPostingCount >= 2) continue;
+      const prob = ovr >= 78 ? 0.45 : 0.25;
+      if (!rng.chance(prob)) continue;
+
+      const club = rng.pick(MLB_CLUB_POOL);
+      const contractLabel = buildMlbContractLabel(ovr);
+      const req: PostingRequest = {
+        playerId: p.id,
+        playerName: p.name,
+        originTeamId: p.teamId,
+        pos: p.primaryPos,
+        age: p.age,
+        ovr,
+        estimatedFee: amb.estimatedPostingFee,
+        mlbClubName: club,
+        mlbContractLabel: contractLabel,
+        type: 'posting',
+        status: 'pending',
+        message: `${p.name}（${p.age}歳）がポスティングでのMLB挑戦を希望。${club}が興味（譲渡金見込 ${formatFunds(amb.estimatedPostingFee)}）。`,
+      };
+
+      if (isUser) {
+        userPostingCount++;
+        totalPostingCount++;
+        postingRequests.push(req);
+      } else {
+        totalPostingCount++;
+        if (rng.chance(0.6)) {
+          req.status = 'approved_mlb';
+          const prevTid = p.teamId;
+          p.teamId = null;
+          p.rosterStatus = 'mlb';
+          if (originTeam) {
+            originTeam.funds += req.estimatedFee;
+            originTeam.seasonFinance.postingRevenue =
+              (originTeam.seasonFinance.postingRevenue ?? 0) + req.estimatedFee;
+            syncPlayerLineupsAfterRosterChange(originTeam, state.players);
+          }
+          p.history.push(
+            `${state.year}年オフ ポスティングでMLB・${club}へ移籍（譲渡金 ${formatFunds(req.estimatedFee)}）`,
+          );
+          mlbDepartedIds.add(p.id);
+          state.news.unshift({
+            id: `news_post_${state.year}_${p.id}`,
+            year: state.year,
+            day: 0,
+            dateLabel: `${state.year}年オフ`,
+            category: 'offseason',
+            headline: `【ポスティング】${originTeam?.shortName ?? ''}・${p.name}が${club}へ移籍！`,
+            detail: `${originTeam?.shortName ?? ''}へ譲渡金${formatFunds(req.estimatedFee)}が入ります。`,
+            teamId: prevTid,
+            playerId: p.id,
+          });
+        } else {
+          req.status = 'rejected';
+          req.message = `${originTeam?.shortName ?? ''}が${p.name}のポスティング申請を見送り残留決定。`;
+        }
+        postingRequests.push(req);
+      }
+    }
+  }
+
+  // 3) Identify domestic FA-eligible players who declare FA (serviceYears >= 8, domestic, not multi-year, OVR >= 58)
   const listings: FreeAgentListing[] = [];
   for (const p of Object.values(state.players)) {
     if (
       !p.teamId ||
       p.isForeign ||
       p.rosterStatus === 'retired' ||
+      p.rosterStatus === 'mlb' ||
+      mlbDepartedIds.has(p.id) ||
       p.serviceYears < 8 ||
       p.contract.isMultiYear
     ) {
@@ -849,8 +1058,179 @@ export function startFreeAgencyPhase(state: GameState): void {
   }
 
   state.offseason.faListings = listings;
+  state.offseason.postingRequests = postingRequests;
+  state.offseason.mlbReturnees = mlbReturnees;
   state.offseason.step = 'free_agency';
   state.rngState = rng.getState();
+}
+
+export function respondToPostingRequest(
+  state: GameState,
+  playerId: string,
+  approve: boolean,
+  forceDealSuccess = false,
+): { success: boolean; message: string } {
+  const os = state.offseason;
+  if (!os) return { success: false, message: 'オフシーズン期間外です。' };
+  const requests = os.postingRequests ?? [];
+  const req = requests.find((r) => r.playerId === playerId && r.status === 'pending');
+  const p = state.players[playerId];
+  if (!req || !p) {
+    return { success: false, message: '対象のポスティング申請が見つかりません。' };
+  }
+
+  const team = state.teams[req.originTeamId];
+  if (!approve) {
+    req.status = 'rejected';
+    req.message = `球団判断によりポスティング申請を見送り、${team?.shortName ?? ''}に残留決定。`;
+    p.history.push(`${state.year}年オフ ポスティング見送りにより${team?.shortName ?? ''}に残留`);
+    return { success: true, message: `${p.name}のポスティングを見送り、残留させました。` };
+  }
+
+  const rng = new SeededRng(state.rngState);
+  const dealSucceeded = forceDealSuccess || rng.chance(0.9);
+  state.rngState = rng.getState();
+
+  if (!dealSucceeded) {
+    req.status = 'failed_negotiation';
+    req.message = `${req.mlbClubName}側と契約条件が折り合わず破談・${team?.shortName ?? ''}に残留。`;
+    p.history.push(`${state.year}年オフ ポスティング交渉不成立で${team?.shortName ?? ''}に残留`);
+    return {
+      success: false,
+      message: `${p.name}はMLB側と合意に至らず交渉不成立・残留となりました。`,
+    };
+  }
+
+  req.status = 'approved_mlb';
+  p.teamId = null;
+  p.rosterStatus = 'mlb';
+  if (team) {
+    team.funds += req.estimatedFee;
+    team.seasonFinance.postingRevenue =
+      (team.seasonFinance.postingRevenue ?? 0) + req.estimatedFee;
+    syncPlayerLineupsAfterRosterChange(team, state.players);
+  }
+  p.history.push(
+    `${state.year}年オフ ポスティングでMLB・${req.mlbClubName}へ移籍（譲渡金 ${formatFunds(req.estimatedFee)}）`,
+  );
+  state.news.unshift({
+    id: `news_user_post_${state.year}_${p.id}`,
+    year: state.year,
+    day: 0,
+    dateLabel: `${state.year}年オフ`,
+    category: 'offseason',
+    headline: `【MLB移籍】${team?.shortName ?? ''}・${p.name}がポスティングで${req.mlbClubName}へ！`,
+    detail: `球団に譲渡金 ${formatFunds(req.estimatedFee)} が入りました。`,
+    teamId: team?.id,
+    playerId: p.id,
+  });
+
+  return {
+    success: true,
+    message: `${p.name}の${req.mlbClubName}移籍が成立し、譲渡金 ${formatFunds(req.estimatedFee)} を獲得しました！`,
+  };
+}
+
+export function getUserPostingEligiblePlayers(state: GameState): Player[] {
+  const os = state.offseason;
+  if (!os) return [];
+  const blockedIds = new Set<string>([
+    ...(os.postingRequests ?? []).map((r) => r.playerId),
+    ...os.faListings.map((f) => f.playerId),
+  ]);
+  return Object.values(state.players)
+    .filter(
+      (p) =>
+        p.teamId === state.userTeamId &&
+        !p.isForeign &&
+        !p.injury &&
+        p.rosterStatus !== 'retired' &&
+        p.rosterStatus !== 'mlb' &&
+        p.serviceYears >= 4 &&
+        p.age <= 32 &&
+        calcPlayerOverall(p) >= 70 &&
+        !blockedIds.has(p.id),
+    )
+    .sort((a, b) => calcPlayerOverall(b) - calcPlayerOverall(a));
+}
+
+export function initiateUserPosting(
+  state: GameState,
+  playerId: string,
+): { success: boolean; message: string } {
+  const os = state.offseason;
+  if (!os) return { success: false, message: 'オフシーズン期間外です。' };
+  const p = state.players[playerId];
+  if (!p || p.teamId !== state.userTeamId || p.isForeign) {
+    return { success: false, message: 'ポスティング対象にできない選手です。' };
+  }
+  const ovr = calcPlayerOverall(p);
+  if (p.serviceYears < 4 || p.age > 32 || ovr < 70) {
+    return {
+      success: false,
+      message: '在籍年数4年以上・32歳以下・OVR70以上の国内選手がポスティング対象です。',
+    };
+  }
+  const rng = new SeededRng(state.rngState);
+  const club = rng.pick(MLB_CLUB_POOL);
+  state.rngState = rng.getState();
+
+  const fee = computePlayerMlbAmbition(p).estimatedPostingFee;
+  const req: PostingRequest = {
+    playerId: p.id,
+    playerName: p.name,
+    originTeamId: state.userTeamId,
+    pos: p.primaryPos,
+    age: p.age,
+    ovr,
+    estimatedFee: fee,
+    mlbClubName: club,
+    mlbContractLabel: buildMlbContractLabel(ovr),
+    type: 'posting',
+    status: 'pending',
+    message: `球団容認によりポスティング公示。${club}が獲得オファー。`,
+  };
+  os.postingRequests = [...(os.postingRequests ?? []), req];
+  return respondToPostingRequest(state, p.id, true, true);
+}
+
+export function signMlbReturnee(
+  state: GameState,
+  playerId: string,
+): { success: boolean; message: string } {
+  const os = state.offseason;
+  if (!os) return { success: false, message: 'オフシーズン期間外です。' };
+  const ret = (os.mlbReturnees ?? []).find((r) => r.playerId === playerId && !r.signedTeamId);
+  const p = state.players[playerId];
+  const team = state.teams[state.userTeamId];
+  if (!ret || !p || !team) {
+    return { success: false, message: '対象のMLB帰国選手はすでに契約済みです。' };
+  }
+  if (getTeamRoster(state.players, team.id).length >= MAX_ROSTER_PLAYERS) {
+    return { success: false, message: '支配下登録枠（70人）がいっぱいです。' };
+  }
+  if (team.funds < ret.askingSalary) {
+    return { success: false, message: '球団資金が不足しています。' };
+  }
+
+  ret.signedTeamId = team.id;
+  p.teamId = team.id;
+  const igCount = getTeamRoster(state.players, team.id).filter(
+    (x) => x.rosterStatus === 'ichigun',
+  ).length;
+  p.rosterStatus = igCount < 31 ? 'ichigun' : 'nigun';
+  p.contract = {
+    salary: ret.askingSalary,
+    yearsLeft: 2,
+    totalYears: 2,
+    isMultiYear: true,
+  };
+  team.funds -= ret.askingSalary;
+  team.seasonFinance.signingExpense += ret.askingSalary;
+  p.history.push(`${state.year}年オフ MLB・${ret.prevMlbClub}から${team.shortName}へ入団`);
+  syncPlayerLineupsAfterRosterChange(team, state.players);
+
+  return { success: true, message: `MLB帰国組・${p.name}を獲得しました！` };
 }
 
 export function bidOnFreeAgent(
@@ -1042,6 +1422,48 @@ export function resolveRemainingCpuFreeAgentsAndAdvance(state: GameState): void 
     listing.compensationResolved = true;
   }
 
+  // Reject any unresolved pending posting requests when FA closes
+  for (const req of os.postingRequests ?? []) {
+    if (req.status === 'pending') {
+      req.status = 'rejected';
+    }
+  }
+
+  // Allow CPU teams to sign remaining unsigned MLB returnees
+  for (const ret of os.mlbReturnees ?? []) {
+    if (ret.signedTeamId) continue;
+    const p = state.players[ret.playerId];
+    if (!p) continue;
+    const cpuCands = state.teamOrder.filter(
+      (tid) =>
+        tid !== state.userTeamId &&
+        state.teams[tid].funds >= ret.askingSalary * 1.1 &&
+        getTeamRoster(state.players, tid).length < MAX_ROSTER_PLAYERS - 2,
+    );
+    if (cpuCands.length > 0 && rng.chance(0.65)) {
+      const destTid = rng.pick(cpuCands);
+      const destTeam = state.teams[destTid];
+      ret.signedTeamId = destTid;
+      p.teamId = destTid;
+      const igCount = getTeamRoster(state.players, destTid).filter(
+        (x) => x.rosterStatus === 'ichigun',
+      ).length;
+      p.rosterStatus = igCount < 31 ? 'ichigun' : 'nigun';
+      p.contract = {
+        salary: ret.askingSalary,
+        yearsLeft: 2,
+        totalYears: 2,
+        isMultiYear: true,
+      };
+      destTeam.funds -= ret.askingSalary;
+      destTeam.seasonFinance.signingExpense += ret.askingSalary;
+      p.history.push(
+        `${state.year}年オフ MLB・${ret.prevMlbClub}から${destTeam.shortName}へ入団`,
+      );
+      syncPlayerLineupsAfterRosterChange(destTeam, state.players);
+    }
+  }
+
   // Advance to foreign_pickup
   const usedNames = collectUsedNames(state.players);
   const scoutLv = state.teams[state.userTeamId]?.facilities.scout ?? 2;
@@ -1153,6 +1575,10 @@ export function finishOffseasonAndStartNextSeason(state: GameState): void {
   // Accumulate season stats into career & reset season counters
   for (const p of Object.values(state.players)) {
     if (p.rosterStatus === 'retired') continue;
+    if (p.rosterStatus === 'mlb') {
+      if (p.age >= 40) p.rosterStatus = 'retired';
+      continue;
+    }
     const b = p.seasonBatting;
     const pt = p.seasonPitching;
     if (b.games > 0 || pt.games > 0) {

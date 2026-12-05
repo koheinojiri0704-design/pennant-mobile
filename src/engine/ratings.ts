@@ -243,7 +243,9 @@ export function calcDefenseAtPos(
 export function calcTeamRatings(
   players: Player[],
 ): { offense: number; pitching: number; defense: number; overall: number } {
-  const healthy = players.filter((p) => !p.injury && p.rosterStatus !== 'retired');
+  const healthy = players.filter(
+    (p) => !p.injury && p.rosterStatus !== 'retired' && p.rosterStatus !== 'mlb',
+  );
   const batters = healthy
     .filter((p) => p.primaryPos !== 'P')
     .sort((a, b) => calcBatterOverall(b) - calcBatterOverall(a))

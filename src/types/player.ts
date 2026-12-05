@@ -4,7 +4,7 @@ export type FieldPosition = Exclude<Position, 'P'>;
 
 export type Handedness = 'R' | 'L';
 export type BatSide = 'R' | 'L' | 'S';
-export type RosterStatus = 'ichigun' | 'nigun' | 'free_agent' | 'retired';
+export type RosterStatus = 'ichigun' | 'nigun' | 'free_agent' | 'mlb' | 'retired';
 export type PitcherRole = 'SP' | 'RP' | 'CL';
 export type GrowthType = 'early' | 'normal' | 'late' | 'super_late';
 export type ConditionLevel = -2 | -1 | 0 | 1 | 2;

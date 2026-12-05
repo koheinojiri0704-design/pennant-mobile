@@ -328,6 +328,8 @@ export function applyOffseasonProgression(
     p.injury = null;
     p.fatigue = 0;
 
+    if (p.rosterStatus === 'mlb') continue;
+
     // Service years increment if spent meaningful time in 1軍
     if (p.seasonBatting.games >= 35 || p.seasonPitching.games >= 12 || p.seasonPitching.outs >= 90) {
       p.serviceYears += 1;

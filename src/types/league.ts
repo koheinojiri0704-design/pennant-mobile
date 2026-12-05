@@ -117,6 +117,31 @@ export interface FreeAgentListing {
   requiresProtectionChoice: boolean;
 }
 
+export interface PostingRequest {
+  playerId: string;
+  playerName: string;
+  originTeamId: string;
+  pos: Position;
+  age: number;
+  ovr: number;
+  estimatedFee: number; // 万円
+  mlbClubName: string;
+  mlbContractLabel: string;
+  type: 'posting' | 'overseas_fa';
+  status: 'pending' | 'approved_mlb' | 'rejected' | 'failed_negotiation';
+  message: string;
+}
+
+export interface MlbReturneeNotice {
+  playerId: string;
+  playerName: string;
+  age: number;
+  pos: Position;
+  prevMlbClub: string;
+  askingSalary: number;
+  signedTeamId: string | null;
+}
+
 export interface ActiveDraftResult {
   releasedFromTeamId: string;
   acquiredByTeamId: string;
@@ -180,6 +205,8 @@ export interface OffseasonState {
   } | null;
   foreignPool: ForeignCandidate[];
   userSignedForeignIds: string[];
+  postingRequests?: PostingRequest[];
+  mlbReturnees?: MlbReturneeNotice[];
 }
 
 export type NewsCategory = 'game' | 'awakening' | 'injury' | 'trade' | 'record' | 'offseason';
