@@ -28,6 +28,7 @@ import {
 import { calcPlayerOverall, calcStandingsFromResults, formatAvg, formatEra } from './ratings';
 import { clamp, SeededRng } from './rng';
 import { generateSeasonSchedule } from './schedule';
+import { computePlayerFaOutlook } from './scouting';
 
 function collectUsedNames(players: Record<string, Player>): Set<string> {
   return new Set(Object.values(players).map((p) => p.name));
@@ -823,8 +824,8 @@ export function startFreeAgencyPhase(state: GameState): void {
     const ovr = calcPlayerOverall(p);
     if (ovr < 58 || p.age >= 37) continue;
 
-    // Higher OVR players more likely to test market (~45%)
-    const declareProb = ovr >= 70 ? 0.45 : 0.25;
+    // Players with high market value, playing-time dissatisfaction, or ambitious mindset test FA more often
+    const declareProb = computePlayerFaOutlook(p, state).declareProb;
     if (!rng.chance(declareProb)) continue;
 
     const rank = classifyFaRank(p, state.players);
@@ -1000,10 +1001,11 @@ export function resolveRemainingCpuFreeAgentsAndAdvance(state: GameState): void 
     const p = state.players[listing.playerId];
     if (!p) continue;
 
-    // CPU team signs or origin team retains
+    // CPU team signs or origin team retains using player FA outlook
     const interestedCpu = listing.interestedTeamIds.filter((tid) => tid !== state.userTeamId);
+    const leaveProb = computePlayerFaOutlook(p, state).leaveProb;
     const destTid =
-      interestedCpu.length > 0 && rng.chance(0.58)
+      interestedCpu.length > 0 && rng.chance(leaveProb)
         ? rng.pick(interestedCpu)
         : listing.originTeamId;
 

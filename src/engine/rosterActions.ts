@@ -1,6 +1,7 @@
 import type {
   GameState,
   LineupSlot,
+  Player,
   Position,
   TeamFacilities,
   TeamStrategy,
@@ -14,6 +15,7 @@ import {
   syncPlayerLineupsAfterRosterChange,
 } from './aiManager';
 import { FACILITY_UPGRADE_COSTS } from './finance';
+import { calcDefenseAtPos, calcPlayerOverall, conditionModifier } from './ratings';
 import { executeTrade } from './trade';
 
 export function promotePlayerToIchigun(
@@ -236,3 +238,199 @@ export function respondToPendingTradeOffer(
   }
   state.pendingTradeOffer = null;
 }
+
+function evalIchigunScore(p: Player): number {
+  return (
+    calcPlayerOverall(p) +
+    conditionModifier(p.condition) * 0.55 -
+    (p.fatigue >= 75 ? 4 : 0) +
+    (p.rosterStatus === 'ichigun' ? 0.5 : 0)
+  );
+}
+
+/**
+ * Automatically swaps 1軍 / 2軍 members to field the strongest healthy 31-man squad
+ * while respecting injury status, MAX_ICHIGUN_FOREIGN (4), and regular-season 10-day cooldown.
+ */
+export function autoOptimizeUserIchigunRoster(state: GameState): {
+  promoted: number;
+  demoted: number;
+  message: string;
+} {
+  const team = state.teams[state.userTeamId];
+  const roster = Object.values(state.players).filter(
+    (p) => p.teamId === team.id && p.rosterStatus !== 'retired',
+  );
+
+  const selectedIds = new Set<string>();
+  let foreignCount = 0;
+  let pitcherCount = 0;
+  let batterCount = 0;
+
+  const canPick = (p: Player, ignoreCooldown: boolean): boolean => {
+    if (selectedIds.has(p.id)) return false;
+    if (p.injury) return false;
+    if (
+      p.rosterStatus === 'nigun' &&
+      !ignoreCooldown &&
+      state.phase === 'regular' &&
+      p.demotedUntilDay > state.seasonDay
+    ) {
+      return false;
+    }
+    if (p.isForeign && foreignCount >= MAX_ICHIGUN_FOREIGN) return false;
+    return selectedIds.size < MAX_ICHIGUN_PLAYERS;
+  };
+
+  const tryPick = (p: Player | undefined, ignoreCooldown = false): boolean => {
+    if (!p || !canPick(p, ignoreCooldown)) return false;
+    selectedIds.add(p.id);
+    if (p.isForeign) foreignCount++;
+    if (p.primaryPos === 'P') pitcherCount++;
+    else batterCount++;
+    return true;
+  };
+
+  // 1) Guarantee >= 2 catchers
+  const catchers = roster
+    .filter((p) => p.primaryPos === 'C')
+    .sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+  for (const c of catchers) {
+    if (selectedIds.size >= 2 && roster.filter((x) => selectedIds.has(x.id) && x.primaryPos === 'C').length >= 2) {
+      break;
+    }
+    tryPick(c);
+    if (roster.filter((x) => selectedIds.has(x.id) && x.primaryPos === 'C').length >= 2) break;
+  }
+  if (roster.filter((x) => selectedIds.has(x.id) && x.primaryPos === 'C').length < 2) {
+    const emergencyCatchers = roster
+      .filter((p) => p.primaryPos !== 'P')
+      .sort((a, b) => calcDefenseAtPos(b, 'C').proficiency - calcDefenseAtPos(a, 'C').proficiency || evalIchigunScore(b) - evalIchigunScore(a));
+    for (const c of emergencyCatchers) {
+      if (roster.filter((x) => selectedIds.has(x.id) && x.primaryPos === 'C').length >= 2) break;
+      tryPick(c, true);
+    }
+  }
+
+  // 2) Cover all 8 field positions using primary or strong sub-positions
+  const fieldPositions: Exclude<Position, 'P'>[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
+  for (const pos of fieldPositions) {
+    const covered = roster.some(
+      (p) =>
+        selectedIds.has(p.id) &&
+        p.primaryPos !== 'P' &&
+        (p.primaryPos === pos || (p.subPositions[pos] ?? 0) >= 65),
+    );
+    if (covered) continue;
+
+    const candidates = roster
+      .filter((p) => p.primaryPos !== 'P')
+      .sort((a, b) => {
+        const fitA = calcDefenseAtPos(a, pos).proficiency * 0.45 + evalIchigunScore(a) * 0.55;
+        const fitB = calcDefenseAtPos(b, pos).proficiency * 0.45 + evalIchigunScore(b) * 0.55;
+        return fitB - fitA;
+      });
+    for (const cand of candidates) {
+      if (tryPick(cand)) break;
+    }
+  }
+
+  // 3) Select top 6 Starting Pitchers
+  const spPool = roster
+    .filter((p) => p.primaryPos === 'P' && p.pitcherRole === 'SP')
+    .sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+  let spSelected = 0;
+  for (const sp of spPool) {
+    if (spSelected >= 6) break;
+    if (tryPick(sp)) spSelected++;
+  }
+
+  // 4) Select top 8 Relievers / Closers (and fill up to 14 total pitchers)
+  const rpPool = roster
+    .filter((p) => p.primaryPos === 'P' && p.pitcherRole !== 'SP')
+    .sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+  for (const rp of rpPool) {
+    if (pitcherCount >= 14) break;
+    tryPick(rp);
+  }
+  if (pitcherCount < 14) {
+    const anyPitchers = roster
+      .filter((p) => p.primaryPos === 'P')
+      .sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+    for (const p of anyPitchers) {
+      if (pitcherCount >= 14) break;
+      tryPick(p);
+    }
+  }
+
+  // 5) Fill Batters up to 17
+  const batterPool = roster
+    .filter((p) => p.primaryPos !== 'P')
+    .sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+  for (const b of batterPool) {
+    if (batterCount >= 17) break;
+    tryPick(b);
+  }
+
+  // 6) Fill remaining slots up to MAX_ICHIGUN_PLAYERS (31) keeping pitcher/batter balance
+  const remainingPool = [...roster].sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+  for (const p of remainingPool) {
+    if (selectedIds.size >= MAX_ICHIGUN_PLAYERS) break;
+    if (p.primaryPos === 'P' && pitcherCount >= 15) continue;
+    tryPick(p);
+  }
+
+  // 7) Emergency floor guarantee: >= 6 pitchers and >= 9 batters even if cooldown waived
+  if (pitcherCount < 6) {
+    const emerP = roster
+      .filter((p) => p.primaryPos === 'P')
+      .sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+    for (const p of emerP) {
+      if (pitcherCount >= 6) break;
+      tryPick(p, true);
+    }
+  }
+  if (batterCount < 9) {
+    const emerB = roster
+      .filter((p) => p.primaryPos !== 'P')
+      .sort((a, b) => evalIchigunScore(b) - evalIchigunScore(a));
+    for (const b of emerB) {
+      if (batterCount >= 9) break;
+      tryPick(b, true);
+    }
+  }
+
+  // Apply 1軍 / 2軍 promotions & demotions
+  let promoted = 0;
+  let demoted = 0;
+  for (const p of roster) {
+    const want1G = selectedIds.has(p.id);
+    if (p.rosterStatus === 'ichigun' && !want1G) {
+      p.rosterStatus = 'nigun';
+      if (state.phase === 'regular') {
+        p.demotedUntilDay = state.seasonDay + 10;
+      }
+      demoted++;
+    } else if (p.rosterStatus === 'nigun' && want1G) {
+      p.rosterStatus = 'ichigun';
+      promoted++;
+    }
+  }
+
+  if (promoted > 0 || demoted > 0) {
+    autoOptimizeUserLineups(state);
+    autoOptimizeUserPitching(state);
+    return {
+      promoted,
+      demoted,
+      message: `1軍/2軍をおまかせ入替しました（昇格${promoted}名・降格${demoted}名）`,
+    };
+  }
+
+  return {
+    promoted: 0,
+    demoted: 0,
+    message: '現在の1軍メンバーが最適です（入替なし）',
+  };
+}
+

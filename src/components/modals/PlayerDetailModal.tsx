@@ -11,7 +11,7 @@ import {
   ratingToRank,
   velocityToRank,
 } from '../../engine/ratings';
-import { getCoachGrowthMemo } from '../../engine/scouting';
+import { getPlayerFullMemo } from '../../engine/scouting';
 import type { GameState, Player, SubGrade, TrainingFocus } from '../../types';
 import { AgeBadge, ConditionBadge, PosPill, RankBadge, StarBadge, TeamBadge } from '../common/Badges';
 import { PitchCompass, TrajectoryArrow } from '../common/PawapuroCharts';
@@ -96,14 +96,10 @@ const PITCHER_FOCUSES: { value: TrainingFocus; label: string }[] = [
 
 export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocus }: Props) {
   const team = player.teamId ? state.teams[player.teamId] : null;
-  const userTeam = state.teams[state.userTeamId];
-  const isUserPlayer = player.teamId === state.userTeamId;
   const cond = conditionLabel(player.condition);
 
-  const facilityLv = isUserPlayer
-    ? userTeam?.facilities.training ?? 2
-    : userTeam?.facilities.scout ?? 2;
-  const coachReport = getCoachGrowthMemo(player, facilityLv, isUserPlayer);
+  const fullMemo = getPlayerFullMemo(player, state);
+  const { isOwnTeam: isUserPlayer, facilityLv, growthReport: coachReport } = fullMemo;
 
   const b = player.seasonBatting;
   const pt = player.seasonPitching;
@@ -283,11 +279,13 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
             )}
           </div>
 
-          {/* Coach / Scout Growth Observation Memo (raw growthType hidden) */}
+          {/* Coach / Scout & Front-Office Observation Memo (raw growthType hidden) */}
           <div className="coach-memo-box">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <span style={{ fontWeight: 900, fontSize: '12px', color: 'var(--bg-navy)' }}>
-                📋 {coachReport.observerLabel}
+                📋 {isUserPlayer
+                  ? `担当コーチメモ＆フロント所見（コーチLv.${facilityLv}）`
+                  : `スカウト＆フロント所見（スカウトLv.${facilityLv}）`}
               </span>
               <span
                 style={{
@@ -302,17 +300,69 @@ export function PlayerDetailModal({ player, state, onClose, onChangeTrainingFocu
                 見極め確度：{coachReport.confidenceLabel}
               </span>
             </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
-              {coachReport.memo}
-            </div>
-            {coachReport.phaseHint && (
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-blue)' }}>
-                {coachReport.phaseHint}
+
+            {/* 1. 成長・伸びしろ */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '2px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                  成長・伸びしろ
+                </span>
+                <span
+                  className="memo-tag"
+                  style={{ backgroundColor: fullMemo.growthStatusBg, color: fullMemo.growthStatusColor }}
+                >
+                  {fullMemo.growthStatusTag}
+                </span>
               </div>
-            )}
+              <div style={{ fontSize: '11.5px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                {fullMemo.growthCeilingMemo} {coachReport.memo}
+              </div>
+              {coachReport.phaseHint && (
+                <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-blue)' }}>
+                  {coachReport.phaseHint}
+                </div>
+              )}
+            </div>
+
+            {/* 2. 起用・トレード評価 */}
+            <div className="memo-section-item">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                  起用・トレード評価
+                </span>
+                <span
+                  className="memo-tag"
+                  style={{ backgroundColor: fullMemo.roleBg, color: fullMemo.roleColor }}
+                >
+                  {fullMemo.roleTag}
+                </span>
+              </div>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                {fullMemo.roleMemo}
+              </div>
+            </div>
+
+            {/* 3. FA動向・残留見込み */}
+            <div className="memo-section-item">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                  FA動向・残留見込み
+                </span>
+                <span
+                  className="memo-tag"
+                  style={{ backgroundColor: fullMemo.faOutlook.tagBg, color: fullMemo.faOutlook.tagColor }}
+                >
+                  {fullMemo.faOutlook.tag}
+                </span>
+              </div>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                {fullMemo.faOutlook.memo}
+              </div>
+            </div>
+
             {facilityLv < 5 && (
-              <div className="section-sub">
-                ※ 球団経営＞設備投資で「{isUserPlayer ? 'コーチ陣・練習設備' : 'スカウト網'}」を強化すると見極め精度が上がります
+              <div className="section-sub" style={{ marginTop: '2px' }}>
+                ※ 球団経営＞設備投資で「{isUserPlayer ? 'コーチ陣・練習設備' : 'スカウト網'}」を強化すると成長・伸びしろの見極め精度が上がります
               </div>
             )}
           </div>

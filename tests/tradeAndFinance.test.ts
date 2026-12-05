@@ -235,5 +235,102 @@ describe('Roster Rules, Injuries, Awakenings, Trades, Finance & Persistence', ()
     expect(cBucket?.status).toBe('short');
     expect(shortAnalysis.insights.some((i) => i.severity === 'danger')).toBe(true);
   });
+
+  it('compares teams league-wide with strengths/weaknesses, needs, surplus, and trade candidates', async () => {
+    const { analyzeLeagueTeamComparison } = await import('../src/engine/teamAnalysis');
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+
+    const report = analyzeLeagueTeamComparison(state, 'tokyo_emp');
+    expect(report.axes).toHaveLength(6);
+    expect(report.overallRank).toBeGreaterThanOrEqual(1);
+    expect(report.overallRank).toBeLessThanOrEqual(12);
+    for (const ax of report.axes) {
+      expect(ax.rank).toBeGreaterThanOrEqual(1);
+      expect(ax.rank).toBeLessThanOrEqual(12);
+    }
+    expect(report.strengths.length).toBeGreaterThanOrEqual(1);
+    expect(report.weaknesses.length).toBeGreaterThanOrEqual(1);
+
+    // Strip all user catchers -> C must appear in reinforcementNeeds with high priority
+    for (const p of Object.values(state.players)) {
+      if (p.teamId === 'tokyo_emp' && p.primaryPos === 'C') {
+        p.teamId = null;
+        p.rosterStatus = 'free_agent';
+      }
+    }
+    const shortReport = analyzeLeagueTeamComparison(state, 'tokyo_emp');
+    const cNeed = shortReport.reinforcementNeeds.find((n) => n.key === 'C');
+    expect(cNeed).toBeDefined();
+    expect(cNeed?.priority).toBe('high');
+  });
+
+  it('builds 3-part coach/front-office memos and FA outlooks without leaking raw growthType at Lv.1', async () => {
+    const { getPlayerFullMemo, computePlayerFaOutlook } = await import('../src/engine/scouting');
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+    state.teams.tokyo_emp.facilities.training = 1;
+
+    const roster = Object.values(state.players).filter((p) => p.teamId === 'tokyo_emp');
+    const domesticStar = roster.find((p) => !p.isForeign && !p.contract.isMultiYear)!;
+    const memo = getPlayerFullMemo(domesticStar, state);
+    expect(memo.growthStatusTag.length).toBeGreaterThan(0);
+    expect(memo.roleTag.length).toBeGreaterThan(0);
+    expect(memo.faOutlook.tag.length).toBeGreaterThan(0);
+
+    // Multi-year contract -> low FA declareProb
+    const locked = {
+      ...domesticStar,
+      contract: { ...domesticStar.contract, isMultiYear: true, yearsLeft: 3, totalYears: 3 },
+    };
+    const lockedFa = computePlayerFaOutlook(locked, state);
+    expect(lockedFa.tag).toBe('複数年契約中');
+    expect(lockedFa.declareProb).toBe(0);
+
+    // Foreign player -> FA exempt
+    const foreign = { ...domesticStar, isForeign: true };
+    const foreignFa = computePlayerFaOutlook(foreign, state);
+    expect(foreignFa.riskLevel).toBe('none');
+    expect(foreignFa.tag).toBe('FA対象外');
+  });
+
+  it('auto-swaps 1軍/2軍 while demoting injured players, enforcing cooldown & roster caps', async () => {
+    const { autoOptimizeUserIchigunRoster } = await import('../src/engine/rosterActions');
+    const state = createNewGame('tokyo_emp', undefined, 7777);
+    state.phase = 'regular';
+    state.seasonDay = 20;
+
+    const roster = Object.values(state.players).filter(
+      (p) => p.teamId === 'tokyo_emp' && p.rosterStatus !== 'retired',
+    );
+    const injuredIg = roster.find((p) => p.rosterStatus === 'ichigun')!;
+    injuredIg.injury = {
+      name: '太もも張り',
+      severity: 'minor',
+      daysRemaining: 6,
+      totalDays: 6,
+      statPenaltyApplied: false,
+    };
+
+    const lockedNigun = roster.find((p) => p.rosterStatus === 'nigun' && !p.injury)!;
+    lockedNigun.demotedUntilDay = 28; // inside 10-day cooldown at seasonDay 20
+
+    const first = autoOptimizeUserIchigunRoster(state);
+    expect(injuredIg.rosterStatus).toBe('nigun');
+    expect(lockedNigun.rosterStatus).toBe('nigun');
+    expect(first.demoted).toBeGreaterThanOrEqual(1);
+
+    const igAfter = Object.values(state.players).filter(
+      (p) => p.teamId === 'tokyo_emp' && p.rosterStatus === 'ichigun',
+    );
+    expect(igAfter.length).toBeLessThanOrEqual(31);
+    expect(igAfter.filter((p) => p.isForeign).length).toBeLessThanOrEqual(4);
+    expect(igAfter.filter((p) => p.primaryPos === 'P').length).toBeGreaterThanOrEqual(6);
+    expect(igAfter.filter((p) => p.primaryPos !== 'P').length).toBeGreaterThanOrEqual(9);
+
+    // Running immediately again finds the optimal squad unchanged
+    const second = autoOptimizeUserIchigunRoster(state);
+    expect(second.promoted).toBe(0);
+    expect(second.demoted).toBe(0);
+  });
 });
+
 

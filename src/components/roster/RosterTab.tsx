@@ -11,6 +11,7 @@ import {
 } from '../../engine/ratings';
 import {
   assignBenchPlayerToLineupSlot,
+  autoOptimizeUserIchigunRoster,
   autoOptimizeUserLineups,
   autoOptimizeUserPitching,
   demotePlayerToNigun,
@@ -503,12 +504,29 @@ export function RosterTab({
       {subTab === 'farm' && (
         <>
           <div className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <div style={{ fontWeight: 800, fontSize: '13px' }}>
-                1軍登録：<span className="tabular">{ichigun.length}/{MAX_ICHIGUN_PLAYERS}人</span>
-                （外国人 <span className="tabular">{ichigun.filter((p) => p.isForeign).length}/{MAX_ICHIGUN_FOREIGN}人</span>）
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: '13px' }}>
+                  1軍登録：<span className="tabular">{ichigun.length}/{MAX_ICHIGUN_PLAYERS}人</span>
+                  （外国人 <span className="tabular">{ichigun.filter((p) => p.isForeign).length}/{MAX_ICHIGUN_FOREIGN}人</span>）
+                </div>
+                <div className="section-sub">抹消後10日間再登録不可</div>
               </div>
-              <span className="section-sub">抹消後10日間再登録不可</span>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                onClick={() => {
+                  let msg = '1軍/2軍をおまかせ入替しました';
+                  mutateGame((draft) => {
+                    const res = autoOptimizeUserIchigunRoster(draft);
+                    msg = res.message;
+                  });
+                  notify(msg);
+                }}
+              >
+                おまかせ入替
+              </button>
             </div>
             <div className="seg-tabs">
               <button type="button" className={`seg-tab ${farmFilter === 'all' ? 'active' : ''}`} onClick={() => setFarmFilter('all')}>
